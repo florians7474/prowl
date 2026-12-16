@@ -1,0 +1,177 @@
+# Prowl
+
+**A guided, open source web security testing tool that makes pentesting approachable.**
+
+Prowl puts a target in front of you, tells you what it found, and walks you through what to try next, one step at a time, from the quietest check to the loudest attack. It is the tool you reach for when you know Burp Suite is where the power is, but every one of its fifteen tabs makes you want to close the window.
+
+---
+
+## The problem Prowl solves
+
+Professional web testing tools are powerful and intimidating in equal measure. Most people who try to learn web security hit the same wall: they open Burp Suite, see a dozen panels, and have no idea where to begin or what order to do things in. The knowledge of *what a pentester actually does, and why* lives in people's heads, not in the tool.
+
+Prowl moves that knowledge into the tool itself. You give it a target, it shows you the doors worth trying, and for each one it lays out the steps a real tester would take, in the real order, explaining the reasoning as it goes. You are never staring at a blank page wondering what to do.
+
+Prowl is not a course and it does not lecture. It is a working tool that happens to guide you while you use it.
+
+---
+
+## How it works
+
+### 1. You give it a target
+
+Everything starts from one input: a URL or an IP address of a web application. That is the single entry point, exactly like the tools Prowl is inspired by.
+
+### 2. It analyzes
+
+You click **Analyze**. Prowl visits the target the way an ordinary visitor would, maps the pages and entry points, and fingerprints the technology behind the site. It looks for:
+
+- Forms and their fields (login forms, search fields, contact forms, uploads)
+- Parameters in URLs
+- Cookies and session tokens
+- Admin panels and login endpoints
+- The technology stack running the site (CMS, frameworks, servers)
+- Any other input surface an attacker could reach
+
+### 3. It shows you the doors, organized by category
+
+The result of the analysis is a map, not a verdict. Prowl organizes everything it found under the **OWASP Top 10 (2025)** categories, the industry-standard taxonomy of web application risks. The interface unfolds in levels: ten top categories, and clicking one reveals the concrete things found on this target that belong to it.
+
+An important distinction Prowl is honest about: analysis shows you the **doors worth trying**, not the doors already open. It does not claim "there is a vulnerability here." It says "I found a login form, so authentication weaknesses are worth testing here" and "there is a parameter in this URL, so injection is worth testing there." Confirming whether a door actually opens happens in the next step, by testing. This is exactly how a real pentester works: analysis gives you the map of targets, and testing is what validates them.
+
+### 4. You test, and Prowl runs it for you
+
+For each door, Prowl offers an ordered checklist of things to try. You pick one, click **Test**, and the tool performs the attack for you, sending the requests, trying the payloads, reading the responses.
+
+Then it explains what happened. Not just "found" or "not found," but *"I tried this, here is how the site responded, so this weakness is present"* or *"it is not present, because the site protects itself in this way."* You learn something on every test, including the ones that fail.
+
+---
+
+## The two ideas that make Prowl different
+
+### Ordered progression: quiet and basic first, loud and heavy last
+
+Prowl never dumps twelve attacks on you at once. For every target it finds, it arranges the things to try as a progression, from the simplest and most basic to the most advanced. This mirrors how a real tester works: you start light and escalate, you exhaust the quiet options before you make noise.
+
+A beginner follows the order without having to think, and learns correct methodology in the process. Someone with the basics skips straight to the heavier steps. The same tool serves both just through the ordering.
+
+### Noise level: every action is labeled by how loud it is
+
+A core concept in real testing is how detectable an action is. Prowl makes this visible on every single test, with a clear indicator shown **before** you click:
+
+- 🟢 **Silent** — looks like normal traffic, raises no alarms (observation, reconnaissance)
+- 🟡 **Moderate** — a few unusual requests, might be noticed (a handful of injection payloads)
+- 🔴 **Noisy** — unmistakable, triggers alarms and logs (brute force, large automated runs)
+
+You always decide what to do with full knowledge of the consequences. The analysis phase itself is near-silent (it behaves like a normal crawler); the noise comes almost entirely from the testing phase, and Prowl tells you which tests are loud so you choose deliberately.
+
+---
+
+## Technology detection drives the suggestions
+
+Prowl recognizes what a site is built on and adapts what it proposes. If it detects that a blog runs on WordPress, it unlocks a whole family of WordPress-specific checks (known-vulnerable plugins, weak themes, the well-known admin login page). A site may have several distinct entry points of the same kind, for example a WordPress admin login *and* the main application's own admin login; Prowl lists each one separately and files it under the right category. Every technology has its own known weaknesses, and Prowl brings the relevant ones to the surface automatically.
+
+---
+
+## The map: OWASP Top 10 (2025)
+
+Prowl uses the OWASP Top 10, 2025 edition, as its organizing framework. This is the reference list of the most critical web application security risks, built from data across millions of real applications. Covering it is what makes the tool complete and serious rather than a toy.
+
+| # | Category | In plain terms |
+|---|----------|----------------|
+| A01 | Broken Access Control | Reaching things you should not be allowed to, e.g. changing an ID in a URL to see someone else's account |
+| A02 | Security Misconfiguration | Default settings left in place, exposed admin pages, error messages that reveal too much |
+| A03 | Software Supply Chain Failures | Third-party components and libraries that are outdated or compromised |
+| A04 | Cryptographic Failures | Sensitive data poorly protected or stored in the clear |
+| A05 | Injection | Slipping malicious input into a field to make the application misbehave (SQL injection and friends) |
+| A06 | Insecure Design | The application is flawed by design; the logic itself is weak |
+| A07 | Authentication Failures | Everything around login: weak passwords accepted, no attempt limits, badly managed sessions |
+| A08 | Software or Data Integrity Failures | The app trusts data or updates without checking they have not been tampered with |
+| A09 | Security Logging & Alerting Failures | The site cannot see it is being attacked and keeps no useful trace |
+| A10 | Mishandling of Exceptional Conditions | When something unexpected happens, the app reacts badly and may leak information or become vulnerable |
+
+Each category is a drawer. Every door Prowl finds on a target is filed into the right drawer, and inside each drawer the things to try are ordered from silent to noisy.
+
+---
+
+## Worked example: a login form
+
+To make the model concrete, here is the progression Prowl would lay out for a single login form, in the exact order a tester would work through it:
+
+1. **Reconnaissance** 🟢 — Before attacking, observe. Enter a fake login and watch how the site responds. Does it say "wrong password" or "unknown user"? If the two differ, the site is confirming which accounts exist. A finding for free, just by looking.
+2. **Default credentials** 🟢 — Try the obvious, like `admin` / `admin`. It still works more often than it should. Always start with the simplest thing, because that is often where it breaks.
+3. **SQL injection bypass** 🟡 — Slip a crafted string into the field to trick the database into letting you in without a valid password. The famous attack, and a heavy one.
+4. **Brute force** 🔴 — If nothing simple worked, bring out the artillery: throw thousands of passwords at a known account automatically. Loud and slow, but effective if the site does not limit attempts. Testing this also tests whether the site locks out after repeated failures, and if it does not, that is a weakness in itself.
+5. **Session attacks** 🔴 — Once logged in, the site hands you a token, a kind of entry bracelet. Examine whether it is predictable, stealable, or forgeable to impersonate another user. The most technical step, saved for last.
+
+The logic behind the order is the thing Prowl is really teaching: least risky to most risky, least noisy to most noisy. A good tester exhausts the quiet options before making noise. Prowl hands that judgment to a beginner for free.
+
+---
+
+## How Prowl is built: the open source toolbox
+
+Prowl does not reinvent the hard parts. In the spirit of assembling proven open source building blocks, it orchestrates mature, well-known tools behind a single simple interface, and adds the one thing none of them have: guidance. Each building block below maps to a phase of Prowl's workflow.
+
+### Interception engine (the core, equivalent to Burp's Proxy and Repeater)
+
+- **[mitmproxy](https://github.com/mitmproxy/mitmproxy)** — a powerful, fully scriptable open source HTTP/HTTPS proxy. This is the heart: it sits in the middle, captures requests, and lets Prowl pause, modify, and replay them. The foundation every other feature sits on.
+
+### Analysis and mapping (equivalent to Burp's Spider/crawler)
+
+- **[Katana](https://github.com/projectdiscovery/katana)** — a fast, modern web crawler to map pages and entry points.
+- **[httpx](https://github.com/projectdiscovery/httpx)** — probes targets, follows redirects, and gathers basic facts about what is live.
+
+### Technology detection
+
+- **[Wappalyzer](https://github.com/wappalyzer/wappalyzer)** (open source core) / **[WhatWeb](https://github.com/urbanadventurer/WhatWeb)** — fingerprint the stack behind a site (CMS, frameworks, servers) so Prowl can tailor its suggestions.
+
+### Finding the doors (equivalent to Burp's Scanner, the part that is paid in Burp)
+
+- **[Nuclei](https://github.com/projectdiscovery/nuclei)** — a template-based scanner with a huge community library of checks, each tagged with severity and category. This is what lets Prowl surface "doors worth trying" and map them cleanly onto the OWASP Top 10, for free, where Burp charges.
+- **[OWASP ZAP](https://github.com/zaproxy/zaproxy)** — runnable as a headless daemon with a full API; used as an additional automated scanning backend.
+
+### Guided attack modules (equivalent to Burp's Repeater and Intruder)
+
+- **[sqlmap](https://github.com/sqlmapproject/sqlmap)** — the reference engine for detecting and exploiting SQL injection, driven behind a guided step.
+- **[ffuf](https://github.com/ffuf/ffuf)** — fast fuzzer used for the "Intruder" style steps: directory and admin-panel discovery, and controlled brute force.
+- **[feroxbuster](https://github.com/epi052/feroxbuster)** — content and path discovery.
+
+### Technology-specific modules
+
+- **[WPScan](https://github.com/wpscanteam/wpscan)** — dedicated WordPress scanner (plugins, themes, users) that fires when WordPress is detected.
+
+### Reconnaissance and DNS
+
+- **[subfinder](https://github.com/projectdiscovery/subfinder)** — subdomain discovery.
+- **[dnsx](https://github.com/projectdiscovery/dnsx)** — DNS toolkit for resolving and probing.
+
+### The interface and orchestration (the part that is uniquely Prowl)
+
+- A **web interface** the user opens in a browser, with the unfolding categories, the noise indicators, and the step-by-step guidance.
+- A **local engine** that runs quietly on the machine behind that interface, drives the tools above, and streams back plain-language explanations. The user launches it once; everything else happens in the browser.
+
+> The orchestration layer and the guided, OWASP-organized, noise-aware experience are what Prowl adds on top. The security capability comes from the proven tools above; the approachability comes from Prowl.
+
+---
+
+## Roadmap
+
+**v1 — the request you can touch.** Intercept a single request, pause it, modify it live, and release it. The classic demonstration: change a price from 50 to 1 on its way to the server and watch what happens. It is the simplest thing to show, it lands instantly, and it is the exact core of the engine everything else builds on.
+
+**v2 — analyze and map.** Enter a URL, crawl and fingerprint the target, and present the findings organized by OWASP category with noise levels.
+
+**v3 — guided testing.** The ordered, per-target attack checklists with one-click testing and plain-language explanations of every result.
+
+**Later.** Technology-specific module expansion, reporting, and a broader catalogue of guided attacks across all ten OWASP categories.
+
+---
+
+## Responsible use
+
+Prowl is a tool for **authorized security testing and education only**. Only ever point it at systems you own or have explicit, written permission to test. Testing systems without authorization is illegal in most jurisdictions and can cause real harm. The project exists to help people learn web security the right way; use it accordingly.
+
+---
+
+## License
+
+Prowl's own code is released under the MIT License. It orchestrates third-party open source tools that carry their own licenses (some GPL); those tools are invoked as external programs and retain their respective terms. See individual projects for details.
