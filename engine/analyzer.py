@@ -364,13 +364,14 @@ def analyze(target_url: str) -> dict:
 
     # ---- Deeper analysis with real tools (when installed) ----
     avail = tools_available()
+    base_domain = _base_domain(parsed.netloc)
 
     endpoints = katana_crawl(final_url)
     if endpoints:
         pages_fetched += len(endpoints)
-        _add_katana_findings(findings, endpoints)
+        _add_katana_findings(findings, endpoints, base_domain)
 
-    nuclei_targets = _nuclei_targets(final_url, findings)
+    nuclei_targets = _nuclei_targets(final_url, findings, base_domain)
     nuclei_results = nuclei_scan(nuclei_targets)
     if nuclei_results:
         for n in nuclei_results:
@@ -453,6 +454,21 @@ def _cookie_issues(resp):
     return issues
 
 
+def _base_domain(host):
+    """Registrable domain, best-effort (last two labels). IPs match exactly."""
+    host = (host or "").split(":")[0].lower()
+    if re.match(r"^\d{1,3}(\.\d{1,3}){3}$", host):
+        return host
+    parts = host.split(".")
+    return ".".join(parts[-2:]) if len(parts) >= 2 else host
+
+
+def _in_scope(url, base_domain):
+    """True only for the target's own domain and its subdomains."""
+    h = urlparse(url).netloc.split(":")[0].lower()
+    return bool(h) and (h == base_domain or h.endswith("." + base_domain))
+
+
 STATIC_EXT = re.compile(
     r"\.(css|js|mjs|json|xml|png|jpe?g|gif|svg|ico|webp|avif|woff2?|ttf|otf|eot|map|mp4|webm|mp3|pdf|zip|gz)$",
     re.I,
@@ -460,12 +476,15 @@ STATIC_EXT = re.compile(
 CACHE_BUST_PARAMS = {"ver", "v", "cache", "cb", "t", "rev", "r", "_"}
 
 
-def _add_katana_findings(findings, endpoints):
-    """Turn crawled endpoints into injection candidates and admin/login targets."""
+def _add_katana_findings(findings, endpoints, base_domain):
+    """Turn crawled endpoints into injection candidates and admin/login targets.
+    Only the target's own domain is in scope; external links are discarded."""
     existing = {(f.type, f.entry_point) for f in findings}
     params_added, admin_added = 0, 0
     admin_re = re.compile(r"/(wp-admin|wp-login|administrator|admin|login|signin|dashboard)(/|\.php|$)", re.I)
     for u in endpoints:
+        if not _in_scope(u, base_domain):
+            continue
         p = urlparse(u)
         if (
             p.query
@@ -499,12 +518,15 @@ def _add_katana_findings(findings, endpoints):
             admin_added += 1
 
 
-def _nuclei_targets(final_url, findings, limit=3):
-    """Unique hosts to scan with nuclei. Most templates work at host level, so
-    scanning one entry per host (not every path) keeps the scan fast and complete."""
+def _nuclei_targets(final_url, findings, base_domain, limit=3):
+    """Unique in-scope hosts to scan with nuclei. Most templates work at host level,
+    so one entry per host (not every path) keeps the scan fast and complete. Never
+    returns a host outside the target's domain."""
     seen, hosts = set(), []
 
     def add(u):
+        if not _in_scope(u, base_domain):
+            return
         p = urlparse(u)
         if p.scheme and p.netloc:
             base = f"{p.scheme}://{p.netloc}"
