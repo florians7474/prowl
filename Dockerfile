@@ -1,0 +1,48 @@
+# Prowl autonomous image: the engine plus the open source tools it drives,
+# so the whole thing runs from one container with nothing else to install.
+
+# ---- Stage 1: build the Go-based tools ----
+FROM golang:1.23-bookworm AS gotools
+ENV GOBIN=/out
+RUN mkdir -p /out && \
+    go install github.com/rverton/webanalyze/cmd/webanalyze@latest && \
+    go install github.com/projectdiscovery/httpx/cmd/httpx@latest && \
+    go install github.com/projectdiscovery/katana/cmd/katana@latest && \
+    go install github.com/projectdiscovery/nuclei/v3/cmd/nuclei@latest && \
+    go install github.com/projectdiscovery/subfinder/v2/cmd/subfinder@latest && \
+    go install github.com/projectdiscovery/dnsx/cmd/dnsx@latest && \
+    go install github.com/ffuf/ffuf/v2@latest
+
+# ---- Stage 2: runtime ----
+FROM python:3.12-slim
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      git ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+# sqlmap (Python), exposed as a simple `sqlmap` command
+RUN git clone --depth 1 https://github.com/sqlmapproject/sqlmap.git /opt/sqlmap && \
+    printf '#!/bin/sh\nexec python3 /opt/sqlmap/sqlmap.py "$@"\n' > /usr/local/bin/sqlmap && \
+    chmod +x /usr/local/bin/sqlmap
+
+# The Go tools built in stage 1
+COPY --from=gotools /out/ /usr/local/bin/
+
+WORKDIR /app
+COPY engine/requirements.txt engine/requirements.txt
+RUN pip install --no-cache-dir -r engine/requirements.txt
+COPY . /app
+
+# Technology fingerprints for webanalyze, next to where the engine runs
+RUN cd /app/engine && (webanalyze -update || true)
+
+ENV PROWL_HOST=0.0.0.0 \
+    PROWL_PORT=8787
+EXPOSE 8787
+WORKDIR /app/engine
+CMD ["python", "main.py"]
+
+# Notes:
+# - nuclei downloads its templates on first run (a few hundred MB).
+# - WPScan (Ruby) and OWASP ZAP (Java) are heavier and left out of the base image;
+#   add them later if you want their specific coverage.

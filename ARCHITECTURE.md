@@ -106,9 +106,14 @@ user sees, then the real capability wired in behind each door.
    levels. The analysis is real (baseline detection in pure Python); the guided test
    runners are stubbed (`status: planned`). This gives the whole interface, driven by
    genuine findings, from day one.
-2. **v2 — deeper analysis.** Plug the heavier open source tools (Katana, Nuclei,
-   Wappalyzer, WPScan) in behind Phase 1 to widen and sharpen the map, plus the
-   known-vulnerability cross-reference by detected version.
+2. **v2 — real tools, autonomous (in progress).** Prowl ships as a self-contained
+   container with the real open source tools preinstalled, driven by the engine
+   through a single tool-executor layer (`engine/tools.py`). Each tool is detected at
+   runtime; when one is absent the engine falls back to its Python baseline, so Prowl
+   works with nothing installed and gets stronger as tools come online. First tool
+   wired: `webanalyze` (the Wappalyzer engine) for technology fingerprinting. Next:
+   Katana and Nuclei behind Phase 1, plus the known-vulnerability cross-reference by
+   detected version.
 3. **v3 — guided testing.** Phase 2: wire the real runners behind the checklist steps
    (starting with the mitmproxy intercept-and-modify core and sqlmap), with one-click
    testing and plain-language result explanations.

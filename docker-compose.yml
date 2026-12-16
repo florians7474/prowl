@@ -1,0 +1,15 @@
+services:
+  prowl:
+    build: .
+    image: prowl:latest
+    container_name: prowl
+    ports:
+      # Bind to the host; keep the host itself on your private network only.
+      - "8787:8787"
+    restart: unless-stopped
+    # nuclei templates and any state persist here across restarts.
+    volumes:
+      - prowl-data:/root/.config
+
+volumes:
+  prowl-data:

@@ -15,7 +15,10 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
+import os
+
 from analyzer import analyze, OWASP
+from tools import available as tools_available, TOOL_BINARIES
 
 ROOT = Path(__file__).resolve().parent.parent
 WEB_DIR = ROOT / "web"
@@ -31,6 +34,19 @@ class AnalyzeRequest(BaseModel):
 def catalog():
     """Expose the OWASP category list so the UI can render all ten up front."""
     return {"owasp": OWASP}
+
+
+@app.get("/api/tools")
+def tools():
+    """Which external tools are installed, so the UI can show the engine's reach."""
+    avail = tools_available()
+    return {
+        "tools": [
+            {"name": n, "purpose": TOOL_BINARIES[n], "available": avail[n]}
+            for n in TOOL_BINARIES
+        ],
+        "active": [n for n, ok in avail.items() if ok],
+    }
 
 
 @app.post("/api/analyze")
@@ -55,7 +71,9 @@ app.mount("/", StaticFiles(directory=str(WEB_DIR)), name="web")
 def main():
     import uvicorn
 
-    host, port = "127.0.0.1", 8787
+    # Defaults are safe for local use; the Docker image sets PROWL_HOST=0.0.0.0.
+    host = os.environ.get("PROWL_HOST", "127.0.0.1")
+    port = int(os.environ.get("PROWL_PORT", "8787"))
     print(f"\n  Prowl engine running.  Open  http://{host}:{port}  in your browser.\n")
     uvicorn.run(app, host=host, port=port)
 

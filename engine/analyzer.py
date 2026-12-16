@@ -25,6 +25,7 @@ from urllib.parse import urlparse, urljoin, parse_qs
 import requests
 
 from fingerprint import fingerprint
+from tools import webanalyze_fingerprint, available as tools_available
 
 CATALOG_DIR = Path(__file__).resolve().parent.parent / "catalog"
 USER_AGENT = "Prowl/0.1 (+security-testing)"
@@ -157,9 +158,15 @@ def analyze(target_url: str) -> dict:
     except Exception:
         pass
 
-    # ---- Technology fingerprinting (signature catalog) ----
+    # ---- Technology fingerprinting ----
+    # Baseline (pure Python), then enrich with the real Wappalyzer engine if present.
     cookie_names = _cookie_names(resp)
     technologies = fingerprint(headers, body, cookie_names, scraper.generators, scraper.scripts)
+    tech_engine = "baseline"
+    real_techs = webanalyze_fingerprint(final_url)
+    if real_techs:
+        technologies = _merge_techs(real_techs, technologies)
+        tech_engine = "webanalyze"
     tech_names = {t["name"].lower() for t in technologies}
     is_wordpress = "wordpress" in tech_names
 
@@ -373,6 +380,8 @@ def analyze(target_url: str) -> dict:
             "findings": len(findings),
             "pages_fetched": pages_fetched,
             "analysis_noise": noisiest,
+            "tech_engine": tech_engine,
+            "tools": tools_available(),
         },
     }
 
@@ -416,6 +425,18 @@ def _cookie_issues(resp):
         if missing:
             issues.append(f"{name} missing {', '.join(missing)}")
     return issues
+
+
+def _merge_techs(primary, secondary):
+    """Union technologies by name; primary (real tool) wins, baseline fills gaps."""
+    by = {}
+    for t in list(primary) + list(secondary):
+        key = t["name"].lower()
+        if key not in by:
+            by[key] = dict(t)
+        elif not by[key].get("version") and t.get("version"):
+            by[key]["version"] = t["version"]
+    return list(by.values())
 
 
 def _dedupe_tech(techs):
