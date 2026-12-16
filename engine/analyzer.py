@@ -373,7 +373,8 @@ def analyze(target_url: str) -> dict:
         pages_fetched += len(endpoints)
         _add_katana_findings(findings, endpoints)
 
-    nuclei_results = nuclei_scan(final_url)
+    nuclei_targets = _nuclei_targets(final_url, findings)
+    nuclei_results = nuclei_scan(nuclei_targets)
     if nuclei_results:
         tools_used.append("nuclei")
         for n in nuclei_results:
@@ -483,6 +484,22 @@ def _add_katana_findings(findings, endpoints):
             ))
             existing.add(("admin_endpoint", u))
             admin_added += 1
+
+
+def _nuclei_targets(final_url, findings, limit=30):
+    """Pick a bounded set of the most interesting URLs for nuclei to scan."""
+    targets = [final_url]
+    for f in findings:
+        if f.type in ("admin_endpoint", "query_param") and f.entry_point.startswith("http"):
+            targets.append(f.entry_point)
+    seen, res = set(), []
+    for u in targets:
+        if u not in seen:
+            seen.add(u)
+            res.append(u)
+        if len(res) >= limit:
+            break
+    return res
 
 
 def _nuclei_owasp(tags, template_id):

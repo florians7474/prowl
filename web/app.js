@@ -7,6 +7,41 @@ const statusEl = document.getElementById("status");
 const summaryEl = document.getElementById("summary");
 const tilesEl = document.getElementById("tiles");
 const detailEl = document.getElementById("detail");
+const progressEl = document.getElementById("progress");
+
+const SCAN_PHASES = [
+  "Fetching the target…",
+  "Fingerprinting technologies…",
+  "Crawling the site with katana…",
+  "Running nuclei detections…",
+  "Mapping findings to OWASP…",
+];
+let phaseTimer = null;
+
+function startScanning() {
+  progressEl.classList.add("on");
+  statusEl.classList.remove("error");
+  statusEl.classList.add("scanning");
+  button.textContent = "Analyzing…";
+  let i = 0;
+  statusEl.textContent = SCAN_PHASES[0];
+  phaseTimer = setInterval(() => {
+    if (i < SCAN_PHASES.length - 1) {
+      i += 1;
+      statusEl.textContent = SCAN_PHASES[i];
+    }
+  }, 3500);
+}
+
+function stopScanning() {
+  progressEl.classList.remove("on");
+  statusEl.classList.remove("scanning");
+  button.textContent = "Analyze";
+  if (phaseTimer) {
+    clearInterval(phaseTimer);
+    phaseTimer = null;
+  }
+}
 
 const CATEGORY_ORDER = ["A01", "A02", "A03", "A04", "A05", "A06", "A07", "A08", "A09", "A10"];
 
@@ -163,9 +198,8 @@ form.addEventListener("submit", async (e) => {
   if (!url) return;
 
   button.disabled = true;
-  statusEl.classList.remove("error");
-  statusEl.textContent = "Analyzing (quiet pass)…";
   summaryEl.classList.add("hidden");
+  startScanning();
 
   try {
     const res = await fetch("/api/analyze", {
@@ -187,9 +221,11 @@ form.addEventListener("submit", async (e) => {
     renderTiles();
     renderDetail();
   } catch (err) {
+    stopScanning();
     statusEl.classList.add("error");
     statusEl.textContent = "Could not reach the engine: " + err.message;
   } finally {
+    stopScanning();
     button.disabled = false;
   }
 });

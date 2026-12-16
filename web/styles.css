@@ -80,8 +80,45 @@ body {
 #analyze-btn:hover { background: #7f2a0e; }
 #analyze-btn:disabled { opacity: 0.55; cursor: progress; }
 
-.status { color: var(--muted); font-size: 13px; min-height: 18px; margin: 15px 2px; }
+.progress {
+  height: 4px;
+  background: var(--border);
+  border-radius: 4px;
+  overflow: hidden;
+  margin: 14px 2px 2px;
+  display: none;
+}
+.progress.on { display: block; }
+.progress-bar {
+  height: 100%;
+  width: 35%;
+  border-radius: 4px;
+  background: var(--accent);
+  animation: prowl-slide 1.15s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+@keyframes prowl-slide {
+  0%   { margin-left: -35%; }
+  100% { margin-left: 100%; }
+}
+
+.status { color: var(--muted); font-size: 13px; min-height: 18px; margin: 12px 2px; }
 .status.error { color: var(--noisy); }
+.status.scanning { color: var(--accent); }
+.status.scanning::before {
+  content: "";
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: prowl-pulse 1s ease-in-out infinite;
+  vertical-align: middle;
+}
+@keyframes prowl-pulse {
+  0%, 100% { opacity: 0.3; transform: scale(0.8); }
+  50%      { opacity: 1; transform: scale(1.1); }
+}
 
 .summary {
   background: var(--panel);

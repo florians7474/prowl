@@ -14,8 +14,10 @@ code also works if the tools are simply present on the host.
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
+import tempfile
 
 # The open source tools Prowl knows how to drive, and what each one is for.
 TOOL_BINARIES = {
@@ -147,17 +149,36 @@ def _katana_endpoint(obj):
 
 # ---- nuclei (template-based detection) ----
 
-def nuclei_scan(url: str, timeout=180):
-    """Run a bounded, detection-oriented nuclei scan; return a list of findings or None."""
+def nuclei_scan(targets, timeout=300):
+    """Run a bounded, detection-oriented nuclei scan over one or more targets.
+
+    `targets` is a URL or a list of URLs (the discovered surface). Returns a list
+    of findings, or None.
+    """
     if not which("nuclei"):
         return None
-    code, out, _ = _run(
-        ["nuclei", "-u", url, "-jsonl", "-silent",
-         "-severity", "low,medium,high,critical",
-         "-tags", "misconfig,exposure,default-login,cve,disclosure,takeover",
-         "-rl", "50", "-timeout", "8", "-retries", "1"],
-        timeout=timeout,
-    )
+    if isinstance(targets, str):
+        targets = [targets]
+    targets = [t for t in targets if t]
+    if not targets:
+        return None
+
+    tf = tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False, encoding="utf-8")
+    try:
+        tf.write("\n".join(targets))
+        tf.close()
+        code, out, _ = _run(
+            ["nuclei", "-list", tf.name, "-jsonl", "-silent",
+             "-severity", "low,medium,high,critical",
+             "-tags", "misconfig,exposure,default-login,cve,disclosure,takeover",
+             "-rl", "50", "-timeout", "8", "-retries", "1"],
+            timeout=timeout,
+        )
+    finally:
+        try:
+            os.unlink(tf.name)
+        except OSError:
+            pass
     if not out:
         return None
     res = []
