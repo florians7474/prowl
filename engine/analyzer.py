@@ -499,20 +499,24 @@ def _add_katana_findings(findings, endpoints):
             admin_added += 1
 
 
-def _nuclei_targets(final_url, findings, limit=30):
-    """Pick a bounded set of the most interesting URLs for nuclei to scan."""
-    targets = [final_url]
+def _nuclei_targets(final_url, findings, limit=3):
+    """Unique hosts to scan with nuclei. Most templates work at host level, so
+    scanning one entry per host (not every path) keeps the scan fast and complete."""
+    seen, hosts = set(), []
+
+    def add(u):
+        p = urlparse(u)
+        if p.scheme and p.netloc:
+            base = f"{p.scheme}://{p.netloc}"
+            if base not in seen:
+                seen.add(base)
+                hosts.append(base)
+
+    add(final_url)
     for f in findings:
         if f.type in ("admin_endpoint", "query_param") and f.entry_point.startswith("http"):
-            targets.append(f.entry_point)
-    seen, res = set(), []
-    for u in targets:
-        if u not in seen:
-            seen.add(u)
-            res.append(u)
-        if len(res) >= limit:
-            break
-    return res
+            add(f.entry_point)
+    return hosts[:limit]
 
 
 def _nuclei_owasp(tags, template_id):
@@ -526,6 +530,8 @@ def _nuclei_owasp(tags, template_id):
         return "A07"
     if t & {"takeover"}:
         return "A01"
+    if t & {"ssl", "tls", "crypto", "logjam", "weak-cipher"}:
+        return "A04"
     if t & {"cve", "edb", "packetstorm"}:
         return "A03"
     if t & {"exposure", "disclosure", "backup", "listing", "files"}:

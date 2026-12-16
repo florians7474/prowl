@@ -149,7 +149,7 @@ def _katana_endpoint(obj):
 
 # ---- nuclei (template-based detection) ----
 
-def nuclei_scan(targets, timeout=300):
+def nuclei_scan(targets, timeout=360):
     """Run a bounded, detection-oriented nuclei scan over one or more targets.
 
     `targets` is a URL or a list of URLs (the discovered surface). Returns a list
