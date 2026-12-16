@@ -2,8 +2,10 @@
 # so the whole thing runs from one container with nothing else to install.
 
 # ---- Stage 1: build the Go-based tools ----
-FROM golang:1.23-bookworm AS gotools
-ENV GOBIN=/out
+FROM golang:latest AS gotools
+# Let Go fetch the exact toolchain a tool asks for (some require a newer Go).
+ENV GOBIN=/out \
+    GOTOOLCHAIN=auto
 RUN mkdir -p /out && \
     go install github.com/rverton/webanalyze/cmd/webanalyze@latest && \
     go install github.com/projectdiscovery/httpx/cmd/httpx@latest && \
