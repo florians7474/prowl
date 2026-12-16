@@ -474,6 +474,21 @@ STATIC_EXT = re.compile(
     re.I,
 )
 CACHE_BUST_PARAMS = {"ver", "v", "cache", "cb", "t", "rev", "r", "_"}
+TRACKING_PARAMS = {
+    "gclid", "fbclid", "msclkid", "yclid", "gbraid", "wbraid", "igshid",
+    "mc_cid", "mc_eid", "_ga", "ref", "source", "gad_source",
+}
+
+
+def _meaningful_params(params):
+    """Parameter names worth testing, dropping cache-busting and marketing trackers."""
+    out = []
+    for k in params:
+        kl = k.lower()
+        if kl in CACHE_BUST_PARAMS or kl in TRACKING_PARAMS or kl.startswith("utm_"):
+            continue
+        out.append(k)
+    return out
 
 
 def _add_katana_findings(findings, endpoints, base_domain):
@@ -481,20 +496,18 @@ def _add_katana_findings(findings, endpoints, base_domain):
     Only the target's own domain is in scope; external links are discarded."""
     existing = {(f.type, f.entry_point) for f in findings}
     params_added, admin_added = 0, 0
+    param_keys = set()
     admin_re = re.compile(r"/(wp-admin|wp-login|administrator|admin|login|signin|dashboard)(/|\.php|$)", re.I)
     for u in endpoints:
         if not _in_scope(u, base_domain):
             continue
         p = urlparse(u)
-        if (
-            p.query
-            and params_added < 15
-            and not STATIC_EXT.search(p.path)          # skip versioned static assets
-            and ("query_param", u) not in existing
-        ):
-            params = parse_qs(p.query)
-            meaningful = [k for k in params if k.lower() not in CACHE_BUST_PARAMS]
-            if meaningful:  # ignore cache-busting-only URLs
+        if p.query and params_added < 15 and not STATIC_EXT.search(p.path):
+            meaningful = _meaningful_params(parse_qs(p.query))
+            # Dedupe by endpoint + real parameter names, not by full URL, so the same
+            # page tracked under many campaigns collapses to one finding.
+            key = (p.path, tuple(sorted(k.lower() for k in meaningful)))
+            if meaningful and key not in param_keys:
                 findings.append(Finding(
                     type="query_param", owasp="A05",
                     title=f"{len(meaningful)} URL parameter(s)",
@@ -503,7 +516,7 @@ def _add_katana_findings(findings, endpoints, base_domain):
                     evidence="Parameters: " + ", ".join(meaningful),
                     attacks=_attacks_for("query_param"),
                 ))
-                existing.add(("query_param", u))
+                param_keys.add(key)
                 params_added += 1
         if admin_re.search(p.path) and admin_added < 8 and ("admin_endpoint", u) not in existing:
             findings.append(Finding(
