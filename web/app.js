@@ -5,23 +5,14 @@ const input = document.getElementById("target-url");
 const button = document.getElementById("analyze-btn");
 const statusEl = document.getElementById("status");
 const summaryEl = document.getElementById("summary");
-const resultsEl = document.getElementById("results");
+const tilesEl = document.getElementById("tiles");
+const detailEl = document.getElementById("detail");
 
 const CATEGORY_ORDER = ["A01", "A02", "A03", "A04", "A05", "A06", "A07", "A08", "A09", "A10"];
 
 let owaspMeta = {};
-
-// Load the OWASP catalog up front so all ten categories render even before a scan.
-async function loadCatalog() {
-  try {
-    const res = await fetch("/api/catalog");
-    const data = await res.json();
-    owaspMeta = data.owasp || {};
-    renderEmptyCategories();
-  } catch (e) {
-    statusEl.textContent = "Could not load the category catalog.";
-  }
-}
+let grouped = {};        // cid -> { category, findings }
+let selected = null;     // currently open category id
 
 function el(tag, cls, text) {
   const n = document.createElement(tag);
@@ -30,39 +21,70 @@ function el(tag, cls, text) {
   return n;
 }
 
-function renderEmptyCategories() {
-  resultsEl.innerHTML = "";
-  for (const cid of CATEGORY_ORDER) {
-    const meta = owaspMeta[cid];
-    if (!meta) continue;
-    resultsEl.appendChild(buildCategory(cid, meta, []));
+// Load the OWASP catalog up front so the ten tiles render before any scan.
+async function loadCatalog() {
+  try {
+    const res = await fetch("/api/catalog");
+    const data = await res.json();
+    owaspMeta = data.owasp || {};
+    grouped = {};
+    for (const cid of CATEGORY_ORDER) {
+      if (owaspMeta[cid]) grouped[cid] = { category: owaspMeta[cid], findings: [] };
+    }
+    renderTiles();
+  } catch (e) {
+    statusEl.textContent = "Could not load the category catalog.";
   }
 }
 
-function buildCategory(cid, meta, findings) {
-  const cat = el("div", "cat");
+function renderTiles() {
+  tilesEl.innerHTML = "";
+  for (const cid of CATEGORY_ORDER) {
+    const entry = grouped[cid];
+    if (!entry) continue;
+    const count = entry.findings.length;
 
-  const head = el("div", "cat-head");
-  const caret = el("span", "caret", "▶");
-  head.appendChild(el("span", "cat-id", meta.id));
-  head.appendChild(el("span", "cat-name", meta.name));
-  const count = el("span", "cat-count" + (findings.length ? " has" : ""),
-    findings.length ? `${findings.length} to test` : "nothing yet");
-  head.appendChild(count);
-  head.appendChild(caret);
-  head.addEventListener("click", () => cat.classList.toggle("open"));
-  cat.appendChild(head);
+    const tile = el("button", "tile");
+    tile.type = "button";
+    if (count) tile.classList.add("has");
+    if (selected === cid) tile.classList.add("active");
 
-  const body = el("div", "cat-body");
-  body.appendChild(el("div", "cat-summary", meta.summary));
+    tile.appendChild(el("span", "tile-id", cid));
+    tile.appendChild(el("span", "tile-short", entry.category.short || entry.category.name));
+    const badge = el("span", "tile-count", count ? String(count) : "0");
+    tile.appendChild(badge);
 
-  if (!findings.length) {
-    body.appendChild(el("div", "empty", "No findings in this category yet. Analyze a target to populate it."));
-  } else {
-    for (const f of findings) body.appendChild(buildFinding(f));
+    tile.addEventListener("click", () => {
+      selected = selected === cid ? null : cid;
+      renderTiles();
+      renderDetail();
+    });
+    tilesEl.appendChild(tile);
   }
-  cat.appendChild(body);
-  return cat;
+}
+
+function renderDetail() {
+  if (!selected || !grouped[selected]) {
+    detailEl.classList.add("hidden");
+    detailEl.innerHTML = "";
+    return;
+  }
+  const entry = grouped[selected];
+  const meta = entry.category;
+  detailEl.classList.remove("hidden");
+  detailEl.innerHTML = "";
+
+  const head = el("div", "detail-head");
+  head.appendChild(el("span", "detail-id", meta.id));
+  head.appendChild(el("span", "detail-name", meta.name));
+  detailEl.appendChild(head);
+  detailEl.appendChild(el("div", "detail-summary", meta.summary));
+
+  if (!entry.findings.length) {
+    detailEl.appendChild(el("div", "empty", "No findings in this category yet. Analyze a target to populate it."));
+  } else {
+    for (const f of entry.findings) detailEl.appendChild(buildFinding(f));
+  }
 }
 
 function buildFinding(f) {
@@ -123,25 +145,10 @@ function renderSummary(data) {
     for (const tech of data.technologies) {
       const chip = el("span", "chip");
       chip.appendChild(document.createTextNode(tech.name + " "));
-      if (tech.version) {
-        const v = el("span", "ver", tech.version);
-        chip.appendChild(v);
-      }
+      if (tech.version) chip.appendChild(el("span", "ver", tech.version));
       chips.appendChild(chip);
     }
     summaryEl.appendChild(chips);
-  }
-}
-
-function renderResults(data) {
-  resultsEl.innerHTML = "";
-  const grouped = data.findings_by_category || {};
-  for (const cid of CATEGORY_ORDER) {
-    const entry = grouped[cid];
-    if (!entry) continue;
-    const cat = buildCategory(cid, entry.category, entry.findings);
-    if (entry.findings.length) cat.classList.add("open");
-    resultsEl.appendChild(cat);
   }
 }
 
@@ -165,12 +172,15 @@ form.addEventListener("submit", async (e) => {
     if (!data.ok) {
       statusEl.classList.add("error");
       statusEl.textContent = data.error || "Analysis failed.";
-      renderEmptyCategories();
       return;
     }
     statusEl.textContent = `Done. ${data.stats.findings} door(s) to try across ${data.stats.pages_fetched} page(s) fetched.`;
     renderSummary(data);
-    renderResults(data);
+    grouped = data.findings_by_category || grouped;
+    // Auto-open the first category that has findings.
+    selected = CATEGORY_ORDER.find((cid) => grouped[cid] && grouped[cid].findings.length) || null;
+    renderTiles();
+    renderDetail();
   } catch (err) {
     statusEl.classList.add("error");
     statusEl.textContent = "Could not reach the engine: " + err.message;
