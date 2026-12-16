@@ -363,24 +363,23 @@ def analyze(target_url: str) -> dict:
             )
 
     # ---- Deeper analysis with real tools (when installed) ----
-    tools_used = []
-    if tech_engine == "webanalyze":
-        tools_used.append("webanalyze")
+    avail = tools_available()
 
     endpoints = katana_crawl(final_url)
     if endpoints:
-        tools_used.append("katana")
         pages_fetched += len(endpoints)
         _add_katana_findings(findings, endpoints)
 
     nuclei_targets = _nuclei_targets(final_url, findings)
     nuclei_results = nuclei_scan(nuclei_targets)
     if nuclei_results:
-        tools_used.append("nuclei")
         for n in nuclei_results:
             findings.append(_nuclei_finding(n))
 
     findings = _dedupe_findings(findings)
+
+    # Which tools actually ran this analysis (binary present = it was invoked).
+    tools_used = [n for n in ("webanalyze", "katana", "nuclei") if avail.get(n)]
 
     # Attach category metadata and group.
     grouped = {
@@ -389,8 +388,8 @@ def analyze(target_url: str) -> dict:
     for f in findings:
         grouped[f.owasp]["findings"].append(asdict(f))
 
-    # nuclei actively probes; the rest of Phase 1 stays near-silent.
-    noisiest = "moderate" if nuclei_results else "silent"
+    # nuclei actively probes; without it the rest of Phase 1 stays near-silent.
+    noisiest = "moderate" if avail.get("nuclei") else "silent"
     return {
         "ok": True,
         "target": {
@@ -407,7 +406,7 @@ def analyze(target_url: str) -> dict:
             "pages_fetched": pages_fetched,
             "analysis_noise": noisiest,
             "tech_engine": tech_engine,
-            "tools": tools_available(),
+            "tools": avail,
             "tools_used": tools_used,
         },
     }
@@ -454,6 +453,13 @@ def _cookie_issues(resp):
     return issues
 
 
+STATIC_EXT = re.compile(
+    r"\.(css|js|mjs|json|xml|png|jpe?g|gif|svg|ico|webp|avif|woff2?|ttf|otf|eot|map|mp4|webm|mp3|pdf|zip|gz)$",
+    re.I,
+)
+CACHE_BUST_PARAMS = {"ver", "v", "cache", "cb", "t", "rev", "r", "_"}
+
+
 def _add_katana_findings(findings, endpoints):
     """Turn crawled endpoints into injection candidates and admin/login targets."""
     existing = {(f.type, f.entry_point) for f in findings}
@@ -461,18 +467,25 @@ def _add_katana_findings(findings, endpoints):
     admin_re = re.compile(r"/(wp-admin|wp-login|administrator|admin|login|signin|dashboard)(/|\.php|$)", re.I)
     for u in endpoints:
         p = urlparse(u)
-        if p.query and params_added < 15 and ("query_param", u) not in existing:
+        if (
+            p.query
+            and params_added < 15
+            and not STATIC_EXT.search(p.path)          # skip versioned static assets
+            and ("query_param", u) not in existing
+        ):
             params = parse_qs(p.query)
-            findings.append(Finding(
-                type="query_param", owasp="A05",
-                title=f"{len(params)} URL parameter(s)",
-                entry_point=u,
-                description="Parameters carried in the URL are a prime target for injection and for broken access control when they hold identifiers.",
-                evidence="Parameters: " + ", ".join(params.keys()),
-                attacks=_attacks_for("query_param"),
-            ))
-            existing.add(("query_param", u))
-            params_added += 1
+            meaningful = [k for k in params if k.lower() not in CACHE_BUST_PARAMS]
+            if meaningful:  # ignore cache-busting-only URLs
+                findings.append(Finding(
+                    type="query_param", owasp="A05",
+                    title=f"{len(meaningful)} URL parameter(s)",
+                    entry_point=u,
+                    description="Parameters carried in the URL are a prime target for injection and for broken access control when they hold identifiers.",
+                    evidence="Parameters: " + ", ".join(meaningful),
+                    attacks=_attacks_for("query_param"),
+                ))
+                existing.add(("query_param", u))
+                params_added += 1
         if admin_re.search(p.path) and admin_added < 8 and ("admin_endpoint", u) not in existing:
             findings.append(Finding(
                 type="admin_endpoint", owasp="A07",
