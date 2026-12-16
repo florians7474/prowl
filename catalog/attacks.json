@@ -1,0 +1,188 @@
+{
+  "_comment": "Attack checklists keyed by finding type. Each list is ordered from basic/quiet to advanced/loud. noise is one of: silent, moderate, noisy. status 'planned' means the guided runner is not wired yet (Phase 2).",
+
+  "login_form": [
+    {
+      "id": "username_enumeration",
+      "name": "Username enumeration",
+      "noise": "silent",
+      "explanation": "Submit a login with a fake username, then with a likely-real one, and compare the responses. If the site answers differently it is confirming which accounts exist.",
+      "status": "planned"
+    },
+    {
+      "id": "default_credentials",
+      "name": "Default credentials",
+      "noise": "silent",
+      "explanation": "Try a handful of common default pairs such as admin/admin. It still works more often than it should, so it is always worth the first try.",
+      "status": "planned"
+    },
+    {
+      "id": "sqli_auth_bypass",
+      "name": "SQL injection bypass",
+      "noise": "moderate",
+      "explanation": "Slip a crafted string into the field to trick the database into granting access without a valid password. A few unusual requests, moderately visible.",
+      "status": "planned"
+    },
+    {
+      "id": "brute_force",
+      "name": "Password brute force",
+      "noise": "noisy",
+      "explanation": "Automatically try many passwords against a known account. Loud and slow, but it also reveals whether the site locks out after repeated failures, which is a weakness in itself.",
+      "status": "planned"
+    },
+    {
+      "id": "session_analysis",
+      "name": "Session token analysis",
+      "noise": "noisy",
+      "explanation": "After logging in, inspect the session token for predictability or tampering that would let you impersonate another user. The most technical step.",
+      "status": "planned"
+    }
+  ],
+
+  "query_param": [
+    {
+      "id": "reflection_check",
+      "name": "Reflection check",
+      "noise": "silent",
+      "explanation": "Send a harmless marker value and see whether it comes back unencoded in the page, an early sign that cross-site scripting may be possible.",
+      "status": "planned"
+    },
+    {
+      "id": "idor_check",
+      "name": "Access control (IDOR) check",
+      "noise": "silent",
+      "explanation": "Change a numeric identifier in the parameter to try to reach records that should not be yours. The classic broken access control test.",
+      "status": "planned"
+    },
+    {
+      "id": "sqli_param",
+      "name": "SQL injection",
+      "noise": "moderate",
+      "explanation": "Inject SQL syntax into the parameter and watch for database errors or changed results that reveal the input reaches a query unsafely.",
+      "status": "planned"
+    },
+    {
+      "id": "xss_param",
+      "name": "Cross-site scripting",
+      "noise": "moderate",
+      "explanation": "Inject a script payload into the parameter to test whether it executes in the browser instead of being treated as text.",
+      "status": "planned"
+    }
+  ],
+
+  "form": [
+    {
+      "id": "field_mapping",
+      "name": "Field mapping",
+      "noise": "silent",
+      "explanation": "List the form's fields and how it submits, to understand what reaches the server and which inputs are worth testing.",
+      "status": "planned"
+    },
+    {
+      "id": "sqli_fields",
+      "name": "SQL injection",
+      "noise": "moderate",
+      "explanation": "Inject SQL syntax into the form fields and watch for database errors or changed behaviour.",
+      "status": "planned"
+    },
+    {
+      "id": "xss_fields",
+      "name": "Cross-site scripting",
+      "noise": "moderate",
+      "explanation": "Submit a script payload in the fields to test whether it is reflected or stored and then executes in a browser.",
+      "status": "planned"
+    }
+  ],
+
+  "file_upload": [
+    {
+      "id": "upload_type_check",
+      "name": "Upload restriction check",
+      "noise": "silent",
+      "explanation": "Observe which file types the upload claims to accept and how it validates them.",
+      "status": "planned"
+    },
+    {
+      "id": "malicious_upload",
+      "name": "Dangerous file upload",
+      "noise": "moderate",
+      "explanation": "Attempt to upload a file type that could be executed by the server, to test whether validation can be bypassed.",
+      "status": "planned"
+    }
+  ],
+
+  "wordpress": [
+    {
+      "id": "version_cve_lookup",
+      "name": "Version vulnerability lookup",
+      "noise": "silent",
+      "explanation": "Cross-reference the detected WordPress version against public databases of known vulnerabilities.",
+      "status": "planned"
+    },
+    {
+      "id": "plugin_theme_enum",
+      "name": "Plugin and theme enumeration",
+      "noise": "moderate",
+      "explanation": "Enumerate installed plugins and themes and their versions. These are the most common weak point of a WordPress site.",
+      "status": "planned"
+    },
+    {
+      "id": "user_enum",
+      "name": "User enumeration",
+      "noise": "moderate",
+      "explanation": "Enumerate usernames through author archives or the REST API, which feeds a later login attack.",
+      "status": "planned"
+    },
+    {
+      "id": "login_bruteforce",
+      "name": "Login brute force",
+      "noise": "noisy",
+      "explanation": "Brute force the wp-login.php page against enumerated users. Very loud.",
+      "status": "planned"
+    }
+  ],
+
+  "admin_endpoint": [
+    {
+      "id": "exposure_check",
+      "name": "Exposure check",
+      "noise": "silent",
+      "explanation": "Confirm the admin page is reachable from the outside and note whether it is protected by anything beyond a password.",
+      "status": "planned"
+    },
+    {
+      "id": "default_credentials",
+      "name": "Default credentials",
+      "noise": "silent",
+      "explanation": "Try common default credential pairs on the admin login.",
+      "status": "planned"
+    },
+    {
+      "id": "brute_force",
+      "name": "Password brute force",
+      "noise": "noisy",
+      "explanation": "Automatically try many passwords against the admin login. Loud, and a good test of lockout protection.",
+      "status": "planned"
+    }
+  ],
+
+  "version_disclosure": [
+    {
+      "id": "cve_lookup",
+      "name": "Known vulnerability lookup",
+      "noise": "silent",
+      "explanation": "Cross-reference the disclosed software and version against public vulnerability databases to flag known issues.",
+      "status": "planned"
+    }
+  ],
+
+  "observation": [
+    {
+      "id": "confirmed_by_analysis",
+      "name": "Confirmed during analysis",
+      "noise": "silent",
+      "explanation": "This finding was observed directly during the silent analysis, with no additional testing needed. Review and remediate.",
+      "status": "observed"
+    }
+  ]
+}

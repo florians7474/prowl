@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Prowl</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark">prowl</span>
+      <span class="brand-tag">guided web security testing</span>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <form id="target-form" class="target-bar" autocomplete="off">
+      <input
+        id="target-url"
+        type="text"
+        placeholder="Enter a target URL or IP you are authorized to test"
+        spellcheck="false"
+        aria-label="Target URL" />
+      <button id="analyze-btn" type="submit">Analyze</button>
+    </form>
+
+    <p id="status" class="status" role="status"></p>
+
+    <section id="summary" class="summary hidden"></section>
+
+    <section id="results" class="results"></section>
+
+    <p class="legend">
+      Analysis is near-silent: Prowl visits the target like an ordinary visitor and
+      reports the doors worth trying, not confirmed vulnerabilities. Noise levels apply
+      to the tests you choose to run next:
+      <span class="noise silent">silent</span>
+      <span class="noise moderate">moderate</span>
+      <span class="noise noisy">noisy</span>
+    </p>
+  </main>
+
+  <script src="/app.js"></script>
+</body>
+</html>

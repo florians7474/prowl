@@ -97,7 +97,32 @@ The `catalog` is deliberately its own thing: it is the editable knowledge base t
 
 ## Build order
 
-1. **v1 — the request you can touch.** Intercept a single request, pause it, modify it live, release it (the change-a-price demo). This is the mitmproxy core everything else sits on.
-2. **v2 — analyze and map.** Phase 1 end to end: crawl, fingerprint, findings organized by OWASP category with noise levels.
-3. **v3 — guided testing.** Phase 2: the ordered per-target checklists with one-click testing and plain-language result explanations.
-4. **Later.** Authenticated testing across the board, broader catalog coverage of all ten OWASP categories, session history, scope/authorization gating, and reporting.
+The product is built from its own front door inward: first the full experience the
+user sees, then the real capability wired in behind each door.
+
+1. **v1 — the analysis shell (current).** Enter a URL, run Phase 1, and see the
+   complete map: the ten OWASP categories, each unfolding into the findings detected
+   on the target, each finding unfolding into its ordered attack checklist with noise
+   levels. The analysis is real (baseline detection in pure Python); the guided test
+   runners are stubbed (`status: planned`). This gives the whole interface, driven by
+   genuine findings, from day one.
+2. **v2 — deeper analysis.** Plug the heavier open source tools (Katana, Nuclei,
+   Wappalyzer, WPScan) in behind Phase 1 to widen and sharpen the map, plus the
+   known-vulnerability cross-reference by detected version.
+3. **v3 — guided testing.** Phase 2: wire the real runners behind the checklist steps
+   (starting with the mitmproxy intercept-and-modify core and sqlmap), with one-click
+   testing and plain-language result explanations.
+4. **Later.** Authenticated testing across the board, broader catalog coverage of all
+   ten OWASP categories, session history, scope/authorization gating, and reporting.
+
+### v1 implementation notes
+
+- **Engine:** Python + FastAPI. Baseline analysis uses the standard library plus
+  `requests`, so it runs with no external security tools installed; those tools are
+  additive enhancers behind the same output shape.
+- **Web:** a dependency-free HTML/CSS/JS interface served directly by the engine, so
+  the whole app runs from a single command with no build step. A richer SPA toolchain
+  can replace it later without changing the engine's API.
+- **Catalog:** `catalog/owasp.json` (the ten categories) and `catalog/attacks.json`
+  (per-finding-type ordered checklists with noise levels). Growing Prowl mostly means
+  growing these.

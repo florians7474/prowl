@@ -1,0 +1,431 @@
+"""
+Prowl analysis engine (Phase 1).
+
+Takes a target URL and produces a map of "doors worth trying", each attached to
+an OWASP Top 10 (2025) category. This phase is deliberately low-noise: it fetches
+a small number of pages the way an ordinary visitor would and inspects what comes
+back. It never asserts a vulnerability is present; it reports where testing should
+happen.
+
+The baseline detection here runs on the Python standard library plus `requests`,
+so it works with no external tools installed. Heavier open source tools (Katana,
+Nuclei, Wappalyzer, WPScan) are designed to plug in later behind the same output
+shape, enriching these findings rather than replacing them.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from dataclasses import dataclass, field, asdict
+from html.parser import HTMLParser
+from pathlib import Path
+from urllib.parse import urlparse, urljoin, parse_qs
+
+import requests
+
+CATALOG_DIR = Path(__file__).resolve().parent.parent / "catalog"
+USER_AGENT = "Prowl/0.1 (+security-testing)"
+TIMEOUT = 12
+MAX_BODY = 1_500_000  # cap how much HTML we parse, in bytes
+
+SECURITY_HEADERS = {
+    "strict-transport-security": "HSTS (forces HTTPS)",
+    "content-security-policy": "Content-Security-Policy (limits script sources)",
+    "x-frame-options": "X-Frame-Options (clickjacking protection)",
+    "x-content-type-options": "X-Content-Type-Options (MIME sniffing protection)",
+    "referrer-policy": "Referrer-Policy (controls referrer leakage)",
+}
+
+
+def _load_catalog():
+    owasp = json.loads((CATALOG_DIR / "owasp.json").read_text(encoding="utf-8"))
+    attacks = json.loads((CATALOG_DIR / "attacks.json").read_text(encoding="utf-8"))
+    return owasp, attacks
+
+
+OWASP, ATTACKS = _load_catalog()
+
+
+@dataclass
+class Finding:
+    type: str                      # finding type, maps to an attack checklist
+    owasp: str                     # OWASP category id, e.g. "A07"
+    title: str
+    entry_point: str               # the form / parameter / endpoint / header
+    description: str               # plain-language "why this is worth testing"
+    evidence: str = ""             # what was observed
+    attacks: list = field(default_factory=list)
+
+
+class _FormInput:
+    def __init__(self, name, itype):
+        self.name = name
+        self.itype = itype
+
+
+class _HTMLScraper(HTMLParser):
+    """Collect forms, inputs, links, meta generators and script sources."""
+
+    def __init__(self):
+        super().__init__()
+        self.forms = []            # list of dicts: {action, method, inputs:[_FormInput]}
+        self._current_form = None
+        self.links = []
+        self.generators = []
+        self.scripts = []
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        if tag == "form":
+            self._current_form = {
+                "action": a.get("action", ""),
+                "method": (a.get("method") or "get").lower(),
+                "inputs": [],
+            }
+        elif tag in ("input", "textarea", "select"):
+            name = a.get("name") or a.get("id") or ""
+            itype = a.get("type", "text").lower() if tag == "input" else tag
+            target = self._current_form["inputs"] if self._current_form is not None else None
+            if target is not None:
+                target.append(_FormInput(name, itype))
+        elif tag == "a" and a.get("href"):
+            self.links.append(a["href"])
+        elif tag == "meta" and a.get("name", "").lower() == "generator":
+            self.generators.append(a.get("content", ""))
+        elif tag == "script" and a.get("src"):
+            self.scripts.append(a["src"])
+
+    def handle_endtag(self, tag):
+        if tag == "form" and self._current_form is not None:
+            self.forms.append(self._current_form)
+            self._current_form = None
+
+
+def _attacks_for(ftype):
+    """Return a deep-ish copy of the catalog checklist for a finding type."""
+    return [dict(a) for a in ATTACKS.get(ftype, [])]
+
+
+def _session():
+    s = requests.Session()
+    s.headers.update({"User-Agent": USER_AGENT, "Accept": "*/*"})
+    return s
+
+
+def _get(sess, url, method="GET"):
+    try:
+        r = sess.request(method, url, timeout=TIMEOUT, allow_redirects=True, stream=True)
+        body = ""
+        if method == "GET":
+            raw = r.raw.read(MAX_BODY, decode_content=True) or b""
+            body = raw.decode(r.encoding or "utf-8", errors="replace")
+        r.close()
+        return r, body
+    except requests.RequestException as exc:
+        return None, str(exc)
+
+
+def analyze(target_url: str) -> dict:
+    """Run Phase 1 analysis and return the structured map."""
+    if not re.match(r"^https?://", target_url, re.I):
+        target_url = "http://" + target_url
+
+    sess = _session()
+    findings: list[Finding] = []
+    technologies: list[dict] = []
+    pages_fetched = 0
+
+    resp, body = _get(sess, target_url)
+    if resp is None:
+        return {
+            "ok": False,
+            "error": f"Could not reach the target: {body}",
+            "target": {"url": target_url},
+        }
+    pages_fetched += 1
+
+    final_url = str(resp.url)
+    parsed = urlparse(final_url)
+    headers = {k.lower(): v for k, v in resp.headers.items()}
+
+    scraper = _HTMLScraper()
+    try:
+        scraper.feed(body)
+    except Exception:
+        pass
+
+    # ---- Technology fingerprinting (headers + HTML signals) ----
+    def add_tech(name, version=None, confidence="medium", source=""):
+        technologies.append(
+            {"name": name, "version": version, "confidence": confidence, "source": source}
+        )
+
+    server = headers.get("server")
+    powered = headers.get("x-powered-by")
+    if server:
+        add_tech(server.split("/")[0], _version_from(server), "high", "Server header")
+    if powered:
+        add_tech(powered.split("/")[0], _version_from(powered), "high", "X-Powered-By header")
+    for gen in scraper.generators:
+        add_tech(gen.split(" ")[0] if gen else "Generator", _version_from(gen), "high", "meta generator")
+
+    is_wordpress = (
+        "wp-content" in body
+        or "wp-includes" in body
+        or "wp-json" in body
+        or any("wordpress" in g.lower() for g in scraper.generators)
+    )
+
+    # ---- A04: transport security ----
+    if parsed.scheme != "https":
+        findings.append(
+            Finding(
+                type="observation",
+                owasp="A04",
+                title="Target served over HTTP (not encrypted)",
+                entry_point=final_url,
+                description="Traffic to this target is not encrypted, so credentials and data can be read in transit.",
+                evidence=f"Final URL uses scheme '{parsed.scheme}'.",
+                attacks=_attacks_for("observation"),
+            )
+        )
+    elif "strict-transport-security" not in headers:
+        findings.append(
+            Finding(
+                type="observation",
+                owasp="A04",
+                title="HTTPS without HSTS",
+                entry_point="Strict-Transport-Security header",
+                description="The site uses HTTPS but does not tell browsers to require it, leaving room for downgrade to HTTP.",
+                evidence="No Strict-Transport-Security response header.",
+                attacks=_attacks_for("observation"),
+            )
+        )
+
+    # ---- A02: missing security headers ----
+    missing = [desc for h, desc in SECURITY_HEADERS.items() if h not in headers]
+    if missing:
+        findings.append(
+            Finding(
+                type="observation",
+                owasp="A02",
+                title=f"{len(missing)} security header(s) missing",
+                entry_point="Response headers",
+                description="Protective HTTP headers are absent, which weakens the browser-side defenses of the application.",
+                evidence="Missing: " + "; ".join(missing),
+                attacks=_attacks_for("observation"),
+            )
+        )
+
+    # ---- A02 / A04: cookie flags ----
+    cookie_issues = _cookie_issues(resp)
+    if cookie_issues:
+        findings.append(
+            Finding(
+                type="observation",
+                owasp="A02",
+                title="Cookies set without protective flags",
+                entry_point="Set-Cookie header",
+                description="One or more cookies lack Secure, HttpOnly or SameSite, making them easier to steal or misuse.",
+                evidence="; ".join(cookie_issues),
+                attacks=_attacks_for("observation"),
+            )
+        )
+
+    # ---- A02: server / technology version disclosure ----
+    disclosed = [t for t in technologies if t["version"]]
+    if disclosed:
+        label = ", ".join(f"{t['name']} {t['version']}" for t in disclosed)
+        findings.append(
+            Finding(
+                type="version_disclosure",
+                owasp="A03",
+                title="Software versions disclosed",
+                entry_point="Response headers / HTML",
+                description="The target reveals the exact version of software it runs, which can be matched against known vulnerabilities.",
+                evidence=label,
+                attacks=_attacks_for("version_disclosure"),
+            )
+        )
+
+    # ---- A05 / A07 / A01: forms ----
+    for form in scraper.forms:
+        action = urljoin(final_url, form["action"]) if form["action"] else final_url
+        names = [i.name for i in form["inputs"] if i.name]
+        has_password = any(i.itype == "password" for i in form["inputs"])
+        has_file = any(i.itype == "file" for i in form["inputs"])
+
+        if has_password:
+            findings.append(
+                Finding(
+                    type="login_form",
+                    owasp="A07",
+                    title="Login form",
+                    entry_point=f"{form['method'].upper()} {action}",
+                    description="A credential form is the entry point for authentication attacks, worked through from quiet observation to loud brute force.",
+                    evidence="Fields: " + (", ".join(names) or "unnamed"),
+                    attacks=_attacks_for("login_form"),
+                )
+            )
+        else:
+            findings.append(
+                Finding(
+                    type="form",
+                    owasp="A05",
+                    title="Input form",
+                    entry_point=f"{form['method'].upper()} {action}",
+                    description="Any form that reaches the server is a candidate for injection and cross-site scripting.",
+                    evidence="Fields: " + (", ".join(names) or "unnamed"),
+                    attacks=_attacks_for("form"),
+                )
+            )
+
+        if has_file:
+            findings.append(
+                Finding(
+                    type="file_upload",
+                    owasp="A08",
+                    title="File upload field",
+                    entry_point=f"{form['method'].upper()} {action}",
+                    description="An upload point can let a crafted file reach the server, so its validation is worth testing.",
+                    evidence="A file input is present in this form.",
+                    attacks=_attacks_for("file_upload"),
+                )
+            )
+
+    # ---- A05 / A01: URL query parameters ----
+    params = parse_qs(parsed.query)
+    if params:
+        findings.append(
+            Finding(
+                type="query_param",
+                owasp="A05",
+                title=f"{len(params)} URL parameter(s)",
+                entry_point=f"{final_url}",
+                description="Parameters carried in the URL are a prime target for injection and for broken access control when they hold identifiers.",
+                evidence="Parameters: " + ", ".join(params.keys()),
+                attacks=_attacks_for("query_param"),
+            )
+        )
+
+    # ---- A03 / A07 / A02: WordPress ----
+    if is_wordpress:
+        wp_version = _wordpress_version(body)
+        add_tech("WordPress", wp_version, "high", "page markers")
+        findings.append(
+            Finding(
+                type="wordpress",
+                owasp="A03",
+                title="WordPress detected" + (f" (version {wp_version})" if wp_version else ""),
+                entry_point=final_url,
+                description="WordPress carries its own family of weaknesses: vulnerable plugins and themes, user enumeration and a known login page.",
+                evidence="WordPress markers found in the page." + (f" Version {wp_version}." if wp_version else ""),
+                attacks=_attacks_for("wordpress"),
+            )
+        )
+        # Light, targeted probes for the well-known admin login.
+        wp_login = urljoin(final_url, "/wp-login.php")
+        lr, _ = _get(sess, wp_login, method="HEAD")
+        pages_fetched += 1
+        if lr is not None and lr.status_code < 400:
+            findings.append(
+                Finding(
+                    type="admin_endpoint",
+                    owasp="A07",
+                    title="WordPress admin login exposed",
+                    entry_point=wp_login,
+                    description="The WordPress login page is reachable from the outside, the entry point for credential attacks.",
+                    evidence=f"HEAD {wp_login} returned {lr.status_code}.",
+                    attacks=_attacks_for("admin_endpoint"),
+                )
+            )
+
+    # ---- A01 / A02: robots.txt disclosure ----
+    robots_url = urljoin(f"{parsed.scheme}://{parsed.netloc}", "/robots.txt")
+    rr, rbody = _get(sess, robots_url)
+    pages_fetched += 1
+    if rr is not None and rr.status_code == 200 and "Disallow" in rbody:
+        disallowed = re.findall(r"(?im)^\s*Disallow:\s*(\S+)", rbody)
+        interesting = [d for d in disallowed if d not in ("", "/")]
+        if interesting:
+            findings.append(
+                Finding(
+                    type="observation",
+                    owasp="A01",
+                    title="robots.txt reveals hidden paths",
+                    entry_point=robots_url,
+                    description="robots.txt lists paths the owner wants hidden from search engines, which often points straight at sensitive areas.",
+                    evidence="Disallowed: " + ", ".join(interesting[:12]),
+                    attacks=_attacks_for("observation"),
+                )
+            )
+
+    # Attach category metadata and group.
+    grouped = {
+        cid: {"category": meta, "findings": []} for cid, meta in OWASP.items()
+    }
+    for f in findings:
+        grouped[f.owasp]["findings"].append(asdict(f))
+
+    noisiest = "silent"  # Phase 1 analysis itself stays silent
+    return {
+        "ok": True,
+        "target": {
+            "url": target_url,
+            "final_url": final_url,
+            "status": resp.status_code,
+            "scheme": parsed.scheme,
+            "host": parsed.netloc,
+        },
+        "technologies": _dedupe_tech(technologies),
+        "findings_by_category": grouped,
+        "stats": {
+            "findings": len(findings),
+            "pages_fetched": pages_fetched,
+            "analysis_noise": noisiest,
+        },
+    }
+
+
+# ---- small helpers ----
+
+def _version_from(text):
+    if not text:
+        return None
+    m = re.search(r"(\d+\.[\d.]+)", text)
+    return m.group(1) if m else None
+
+
+def _wordpress_version(body):
+    m = re.search(r'name="generator"\s+content="WordPress\s+([\d.]+)"', body, re.I)
+    if m:
+        return m.group(1)
+    m = re.search(r"wp-(?:includes|content)[^\"']*?[?&]ver=([\d.]+)", body, re.I)
+    return m.group(1) if m else None
+
+
+def _cookie_issues(resp):
+    issues = []
+    cookies = []
+    raw_headers = getattr(getattr(resp, "raw", None), "headers", None)
+    if raw_headers is not None and hasattr(raw_headers, "getlist"):
+        cookies = raw_headers.getlist("Set-Cookie")
+    elif resp.headers.get("set-cookie"):
+        cookies = [resp.headers["set-cookie"]]
+    for raw in cookies:
+        name = raw.split("=", 1)[0].strip()
+        low = raw.lower()
+        missing = [flag for flag in ("secure", "httponly", "samesite") if flag not in low]
+        if missing:
+            issues.append(f"{name} missing {', '.join(missing)}")
+    return issues
+
+
+def _dedupe_tech(techs):
+    seen = {}
+    for t in techs:
+        key = (t["name"].lower(), t["version"])
+        if key not in seen:
+            seen[key] = t
+    return list(seen.values())
