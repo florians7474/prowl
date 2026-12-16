@@ -24,6 +24,8 @@ from urllib.parse import urlparse, urljoin, parse_qs
 
 import requests
 
+from fingerprint import fingerprint
+
 CATALOG_DIR = Path(__file__).resolve().parent.parent / "catalog"
 USER_AGENT = "Prowl/0.1 (+security-testing)"
 TIMEOUT = 12
@@ -155,27 +157,11 @@ def analyze(target_url: str) -> dict:
     except Exception:
         pass
 
-    # ---- Technology fingerprinting (headers + HTML signals) ----
-    def add_tech(name, version=None, confidence="medium", source=""):
-        technologies.append(
-            {"name": name, "version": version, "confidence": confidence, "source": source}
-        )
-
-    server = headers.get("server")
-    powered = headers.get("x-powered-by")
-    if server:
-        add_tech(server.split("/")[0], _version_from(server), "high", "Server header")
-    if powered:
-        add_tech(powered.split("/")[0], _version_from(powered), "high", "X-Powered-By header")
-    for gen in scraper.generators:
-        add_tech(gen.split(" ")[0] if gen else "Generator", _version_from(gen), "high", "meta generator")
-
-    is_wordpress = (
-        "wp-content" in body
-        or "wp-includes" in body
-        or "wp-json" in body
-        or any("wordpress" in g.lower() for g in scraper.generators)
-    )
+    # ---- Technology fingerprinting (signature catalog) ----
+    cookie_names = _cookie_names(resp)
+    technologies = fingerprint(headers, body, cookie_names, scraper.generators, scraper.scripts)
+    tech_names = {t["name"].lower() for t in technologies}
+    is_wordpress = "wordpress" in tech_names
 
     # ---- A04: transport security ----
     if parsed.scheme != "https":
@@ -312,7 +298,10 @@ def analyze(target_url: str) -> dict:
     # ---- A03 / A07 / A02: WordPress ----
     if is_wordpress:
         wp_version = _wordpress_version(body)
-        add_tech("WordPress", wp_version, "high", "page markers")
+        if wp_version:
+            for t in technologies:
+                if t["name"] == "WordPress" and not t["version"]:
+                    t["version"] = wp_version
         findings.append(
             Finding(
                 type="wordpress",
@@ -405,15 +394,22 @@ def _wordpress_version(body):
     return m.group(1) if m else None
 
 
-def _cookie_issues(resp):
-    issues = []
-    cookies = []
+def _raw_set_cookies(resp):
     raw_headers = getattr(getattr(resp, "raw", None), "headers", None)
     if raw_headers is not None and hasattr(raw_headers, "getlist"):
-        cookies = raw_headers.getlist("Set-Cookie")
-    elif resp.headers.get("set-cookie"):
-        cookies = [resp.headers["set-cookie"]]
-    for raw in cookies:
+        return raw_headers.getlist("Set-Cookie")
+    if resp.headers.get("set-cookie"):
+        return [resp.headers["set-cookie"]]
+    return []
+
+
+def _cookie_names(resp):
+    return [raw.split("=", 1)[0].strip() for raw in _raw_set_cookies(resp)]
+
+
+def _cookie_issues(resp):
+    issues = []
+    for raw in _raw_set_cookies(resp):
         name = raw.split("=", 1)[0].strip()
         low = raw.lower()
         missing = [flag for flag in ("secure", "httponly", "samesite") if flag not in low]
