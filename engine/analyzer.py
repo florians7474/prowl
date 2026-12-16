@@ -25,7 +25,12 @@ from urllib.parse import urlparse, urljoin, parse_qs
 import requests
 
 from fingerprint import fingerprint
-from tools import webanalyze_fingerprint, available as tools_available
+from tools import (
+    webanalyze_fingerprint,
+    katana_crawl,
+    nuclei_scan,
+    available as tools_available,
+)
 
 CATALOG_DIR = Path(__file__).resolve().parent.parent / "catalog"
 USER_AGENT = "Prowl/0.1 (+security-testing)"
@@ -357,6 +362,25 @@ def analyze(target_url: str) -> dict:
                 )
             )
 
+    # ---- Deeper analysis with real tools (when installed) ----
+    tools_used = []
+    if tech_engine == "webanalyze":
+        tools_used.append("webanalyze")
+
+    endpoints = katana_crawl(final_url)
+    if endpoints:
+        tools_used.append("katana")
+        pages_fetched += len(endpoints)
+        _add_katana_findings(findings, endpoints)
+
+    nuclei_results = nuclei_scan(final_url)
+    if nuclei_results:
+        tools_used.append("nuclei")
+        for n in nuclei_results:
+            findings.append(_nuclei_finding(n))
+
+    findings = _dedupe_findings(findings)
+
     # Attach category metadata and group.
     grouped = {
         cid: {"category": meta, "findings": []} for cid, meta in OWASP.items()
@@ -364,7 +388,8 @@ def analyze(target_url: str) -> dict:
     for f in findings:
         grouped[f.owasp]["findings"].append(asdict(f))
 
-    noisiest = "silent"  # Phase 1 analysis itself stays silent
+    # nuclei actively probes; the rest of Phase 1 stays near-silent.
+    noisiest = "moderate" if nuclei_results else "silent"
     return {
         "ok": True,
         "target": {
@@ -382,6 +407,7 @@ def analyze(target_url: str) -> dict:
             "analysis_noise": noisiest,
             "tech_engine": tech_engine,
             "tools": tools_available(),
+            "tools_used": tools_used,
         },
     }
 
@@ -425,6 +451,90 @@ def _cookie_issues(resp):
         if missing:
             issues.append(f"{name} missing {', '.join(missing)}")
     return issues
+
+
+def _add_katana_findings(findings, endpoints):
+    """Turn crawled endpoints into injection candidates and admin/login targets."""
+    existing = {(f.type, f.entry_point) for f in findings}
+    params_added, admin_added = 0, 0
+    admin_re = re.compile(r"/(wp-admin|wp-login|administrator|admin|login|signin|dashboard)(/|\.php|$)", re.I)
+    for u in endpoints:
+        p = urlparse(u)
+        if p.query and params_added < 15 and ("query_param", u) not in existing:
+            params = parse_qs(p.query)
+            findings.append(Finding(
+                type="query_param", owasp="A05",
+                title=f"{len(params)} URL parameter(s)",
+                entry_point=u,
+                description="Parameters carried in the URL are a prime target for injection and for broken access control when they hold identifiers.",
+                evidence="Parameters: " + ", ".join(params.keys()),
+                attacks=_attacks_for("query_param"),
+            ))
+            existing.add(("query_param", u))
+            params_added += 1
+        if admin_re.search(p.path) and admin_added < 8 and ("admin_endpoint", u) not in existing:
+            findings.append(Finding(
+                type="admin_endpoint", owasp="A07",
+                title="Admin or login endpoint",
+                entry_point=u,
+                description="An authentication endpoint reachable from outside is the entry point for credential attacks.",
+                evidence=f"Discovered during crawl: {p.path}",
+                attacks=_attacks_for("admin_endpoint"),
+            ))
+            existing.add(("admin_endpoint", u))
+            admin_added += 1
+
+
+def _nuclei_owasp(tags, template_id):
+    t = {str(x).lower() for x in tags}
+    tid = (template_id or "").lower()
+    if t & {"sqli", "sql-injection"} or "sqli" in tid:
+        return "A05"
+    if t & {"xss", "lfi", "rfi", "ssrf", "rce", "injection", "xxe", "ssti"}:
+        return "A05"
+    if t & {"default-login", "auth", "login", "weak-credentials"}:
+        return "A07"
+    if t & {"takeover"}:
+        return "A01"
+    if t & {"cve", "edb", "packetstorm"}:
+        return "A03"
+    if t & {"exposure", "disclosure", "backup", "listing", "files"}:
+        return "A01"
+    if t & {"misconfig", "misconfiguration", "config", "headers"}:
+        return "A02"
+    return "A02"
+
+
+def _nuclei_finding(n):
+    sev = n["severity"]
+    desc = n["description"] or "Flagged by a nuclei detection template."
+    tag_str = (" · tags " + ", ".join(n["tags"])) if n["tags"] else ""
+    return Finding(
+        type="nuclei",
+        owasp=_nuclei_owasp(n["tags"], n["template_id"]),
+        title=n["name"],
+        entry_point=n["matched_at"],
+        description=desc,
+        evidence=f"nuclei: {n['template_id']} · severity {sev}{tag_str}",
+        attacks=[{
+            "id": "nuclei_match",
+            "name": f"Detected by nuclei ({sev})",
+            "noise": "silent",
+            "explanation": "Matched a nuclei detection template during analysis. This is a confirmed observation, not just a lead; verify its impact and remediate.",
+            "status": "observed",
+        }],
+    )
+
+
+def _dedupe_findings(findings):
+    seen, res = set(), []
+    for f in findings:
+        key = (f.type, f.owasp, f.entry_point, f.title)
+        if key in seen:
+            continue
+        seen.add(key)
+        res.append(f)
+    return res
 
 
 def _merge_techs(primary, secondary):

@@ -139,8 +139,11 @@ function renderSummary(data) {
   summaryEl.appendChild(el("h2", null, t.final_url || t.url));
   const active = (data.stats.tools && Object.values(data.stats.tools).filter(Boolean).length) || 0;
   const engine = data.stats.tech_engine === "webanalyze" ? "webanalyze" : "baseline (no tools installed)";
+  const used = (data.stats.tools_used && data.stats.tools_used.length)
+    ? ` · using ${data.stats.tools_used.join(", ")}`
+    : "";
   summaryEl.appendChild(el("div", "meta",
-    `status ${t.status} · ${t.scheme} · ${data.stats.findings} finding(s) · noise: ${data.stats.analysis_noise} · detection: ${engine} · ${active} tool(s) active`));
+    `status ${t.status} · ${t.scheme} · ${data.stats.findings} finding(s) · noise: ${data.stats.analysis_noise} · detection: ${engine} · ${active} tool(s) active${used}`));
 
   if (data.technologies && data.technologies.length) {
     const chips = el("div", "chips");

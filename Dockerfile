@@ -38,6 +38,9 @@ COPY . /app
 # Technology fingerprints for webanalyze, next to where the engine runs
 RUN cd /app/engine && (webanalyze -update || true)
 
+# Nuclei detection templates, so the first analysis does not pay for the download
+RUN nuclei -update-templates || true
+
 ENV PROWL_HOST=0.0.0.0 \
     PROWL_PORT=8787
 EXPOSE 8787

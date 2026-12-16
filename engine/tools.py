@@ -109,3 +109,76 @@ def _extract_matches(obj):
             "source": "webanalyze",
         })
     return res
+
+
+# ---- katana (crawling and endpoint discovery) ----
+
+def katana_crawl(url: str, depth=2, timeout=150):
+    """Crawl the target and return a de-duplicated list of discovered URLs, or None."""
+    if not which("katana"):
+        return None
+    code, out, _ = _run(
+        ["katana", "-u", url, "-jsonl", "-silent",
+         "-d", str(depth), "-c", "10", "-timeout", "10", "-rl", "120"],
+        timeout=timeout,
+    )
+    if not out:
+        return None
+    seen, urls = set(), []
+    for line in out.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            obj = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        ep = _katana_endpoint(obj)
+        if ep and ep not in seen:
+            seen.add(ep)
+            urls.append(ep)
+    return urls or None
+
+
+def _katana_endpoint(obj):
+    req = obj.get("request") or {}
+    return req.get("endpoint") or obj.get("endpoint") or obj.get("url")
+
+
+# ---- nuclei (template-based detection) ----
+
+def nuclei_scan(url: str, timeout=180):
+    """Run a bounded, detection-oriented nuclei scan; return a list of findings or None."""
+    if not which("nuclei"):
+        return None
+    code, out, _ = _run(
+        ["nuclei", "-u", url, "-jsonl", "-silent",
+         "-severity", "low,medium,high,critical",
+         "-tags", "misconfig,exposure,default-login,cve,disclosure,takeover",
+         "-rl", "50", "-timeout", "8", "-retries", "1"],
+        timeout=timeout,
+    )
+    if not out:
+        return None
+    res = []
+    for line in out.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            obj = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        info = obj.get("info") or {}
+        tags = info.get("tags") or []
+        if isinstance(tags, str):
+            tags = [t.strip() for t in tags.split(",") if t.strip()]
+        res.append({
+            "template_id": obj.get("template-id") or obj.get("templateID") or "",
+            "name": info.get("name") or obj.get("template-id") or "nuclei finding",
+            "severity": (info.get("severity") or "info").lower(),
+            "tags": tags,
+            "matched_at": obj.get("matched-at") or obj.get("host") or url,
+            "description": (info.get("description") or "").strip(),
+        })
+    return res or None
