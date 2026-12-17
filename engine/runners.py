@@ -134,7 +134,7 @@ def sqli_param(url, probe=None):
     if not which("sqlmap"):
         return _result("inconclusive", "sqlmap is not installed in this engine.")
     code, out, err = _run(
-        ["sqlmap", "-u", url, "--batch", "--level=1", "--risk=1", "--smart",
+        ["sqlmap", "-u", url, "--batch", "--level=2", "--risk=2", "--smart",
          "--technique=BEU", "--disable-coloring", "--flush-session",
          "--timeout=10", "--retries=1"],
         timeout=240,
@@ -173,7 +173,7 @@ def form_sqli(url, probe=None):
     # --forms lets sqlmap fetch the page, parse the form, fill its non-target fields
     # with sensible values, and test each field in turn.
     code, out, err = _run(
-        ["sqlmap", "-u", page, "--forms", "--batch", "--level=1", "--risk=1",
+        ["sqlmap", "-u", page, "--forms", "--batch", "--level=2", "--risk=2",
          "--technique=BEU", "--disable-coloring", "--flush-session",
          "--timeout=10", "--retries=1"],
         timeout=300,
