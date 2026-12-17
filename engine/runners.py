@@ -164,22 +164,44 @@ def sqli_param(url, probe=None):
 
 # ---- SQL injection on a form's fields via sqlmap ----
 
+SUBMIT_HINT = re.compile(r"submit|button", re.I)
+
+
 def form_sqli(url, probe=None):
     if not which("sqlmap"):
         return _result("inconclusive", "sqlmap is not installed in this engine.")
     probe = probe or {}
-    page = probe.get("page") or (probe.get("action") if str(probe.get("action", "")).startswith("http") else None)
-    if not page or not page.startswith("http"):
-        return _result("error", "No page URL to load this form from.")
-    # --forms lets sqlmap fetch the page, parse the form, fill its non-target fields
-    # with sensible values, and test each field in turn.
+    action = probe.get("action") or probe.get("page")
+    if not action or not str(action).startswith("http"):
+        return _result("error", "No action URL for this form.")
+    method = (probe.get("method") or "get").lower()
+    fields = probe.get("fields") or []
     level = probe.get("_level", 2)
-    code, out, err = _run(
-        ["sqlmap", "-u", page, "--forms", "--batch", f"--level={level}", "--risk=2",
-         "--technique=BEU", "--disable-coloring", "--flush-session",
-         "--timeout=10", "--retries=1"],
-        timeout=300,
-    )
+
+    # Build a concrete submission: keep every field present (so routers like `page`
+    # and the submit button still make the query run), give each a benign value, and
+    # tell sqlmap to inject only the real input fields, not the router or the button.
+    pa = urlparse(action)
+    data = {k: (v[0] if v else "1") for k, v in parse_qs(pa.query).items()}
+    for f in fields:
+        data.setdefault(f, "1")
+    base = urlunparse(pa._replace(query=""))
+
+    testable = [f for f in fields if not SUBMIT_HINT.search(f) and f.lower() != "page"]
+    if not testable:
+        testable = [f for f in fields if not SUBMIT_HINT.search(f)]
+    if not testable:
+        return _result("inconclusive", "This form has no input field to test (only buttons).")
+
+    cmd = ["sqlmap", "--batch", f"--level={level}", "--risk=2", "--technique=BEU",
+           "--disable-coloring", "--flush-session", "--timeout=10", "--retries=1",
+           "-p", ",".join(testable)]
+    if method == "post":
+        cmd += ["-u", base, "--data", urlencode(data)]
+    else:
+        cmd += ["-u", base + "?" + urlencode(data)]
+
+    code, out, err = _run(cmd, timeout=300)
     text = (out or "") + "\n" + (err or "")
     excerpt = _excerpt(text)
     if re.search(r"is vulnerable|appears to be injectable|identified the following injection point", text, re.I):
