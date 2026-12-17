@@ -84,6 +84,17 @@ GUIDANCE = {
             "admin area to trusted networks where you can."
         ),
     },
+    "default_creds": {
+        "severity": "High",
+        "impact": (
+            "If a default or guessed pair works, an attacker simply signs in as that "
+            "account, often an administrator, with no exploit at all."
+        ),
+        "fix": (
+            "Remove or disable every default account, force a strong password on first "
+            "use, and add rate-limiting plus multi-factor authentication on the login."
+        ),
+    },
 }
 
 
@@ -294,6 +305,95 @@ def form_sqli(url, probe=None):
     )
 
 
+# ---- default / weak credential check on a login form ----
+
+USER_HINT = re.compile(r"user|login|email|name|uid|account", re.I)
+PASS_HINT = re.compile(r"pass|pwd", re.I)
+FAIL_HINT = re.compile(r"invalid|incorrect|failed|wrong|denied|try again|bad\s+user|"
+                       r"not\s+found|unknown|error|authentication", re.I)
+
+COMMON_PAIRS = [
+    ("admin", "admin"), ("admin", "password"), ("admin", "admin123"),
+    ("administrator", "administrator"), ("admin", "changeme"), ("admin", "1234"),
+    ("root", "root"), ("root", "toor"), ("test", "test"),
+    ("user", "user"), ("guest", "guest"),
+]
+
+
+def default_credentials(url, probe=None):
+    probe = probe or {}
+    action = probe.get("action") or probe.get("page")
+    if not action or not str(action).startswith("http"):
+        return _result("error", "No action URL for this form.")
+    method = (probe.get("method") or "get").lower()
+    fields = probe.get("fields") or []
+
+    pa = urlparse(action)
+    base = urlunparse(pa._replace(query=""))
+    # Keep every field present (routers like `page` and the submit button included),
+    # so the form submits the way the app expects; only user/pass get swapped.
+    base_data = {k: (v[0] if v else "1") for k, v in parse_qs(pa.query).items()}
+    for f in fields:
+        base_data.setdefault(f, "1")
+
+    user_field = next((f for f in fields if USER_HINT.search(f) and not PASS_HINT.search(f)), None)
+    pass_field = next((f for f in fields if PASS_HINT.search(f)), None)
+    if not user_field or not pass_field:
+        return _result("inconclusive", "Could not pick out the username and password fields on this form.")
+
+    def submit(user, pw):
+        data = dict(base_data)
+        data[user_field] = user
+        data[pass_field] = pw
+        try:
+            if method == "post":
+                return requests.post(base, data=data, timeout=15,
+                                     headers={"User-Agent": UA}, allow_redirects=True)
+            return requests.get(base, params=data, timeout=15,
+                                headers={"User-Agent": UA}, allow_redirects=True)
+        except requests.RequestException:
+            return None
+
+    # Failure baseline: an account that is almost certainly wrong. Everything a real
+    # default pair does is judged against how this known-bad login was answered.
+    base_r = submit("prowl_nouser_" + uuid.uuid4().hex[:6], uuid.uuid4().hex[:10])
+    if base_r is None:
+        return _result("inconclusive", "Could not reach the login form.")
+    base_len = len(base_r.text)
+    base_has_fail = bool(FAIL_HINT.search(base_r.text))
+
+    hits, tried = [], []
+    for user, pw in COMMON_PAIRS:
+        r = submit(user, pw)
+        if r is None:
+            continue
+        tried.append(f"{user}/{pw}")
+        # A pair looks accepted when it stops answering like the known-bad login:
+        # the failure wording disappears, the page size jumps, or it redirects away.
+        differ = (
+            (base_has_fail and not FAIL_HINT.search(r.text))
+            or abs(len(r.text) - base_len) > max(80, base_len * 0.25)
+            or r.url != base_r.url
+        )
+        if differ:
+            hits.append(f"{user}/{pw}")
+
+    excerpt = "Tried: " + ", ".join(tried) if tried else "No pair could be submitted."
+    if hits:
+        return _result(
+            "present",
+            "A default credential pair was accepted (the login answered differently from a "
+            "known-bad attempt): " + ", ".join(hits) + ". Default or weak credentials are a direct way in.",
+            excerpt + "\nAccepted / anomalous: " + ", ".join(hits),
+            **GUIDANCE["default_creds"],
+        )
+    return _result(
+        "not_present",
+        "None of the common default credential pairs were accepted here.",
+        excerpt,
+    )
+
+
 def _excerpt(text, limit=1400):
     lines = [l for l in text.splitlines() if l.strip()]
     keep = [l for l in lines if re.search(r"parameter|inject|vulnerable|payload|type:|title:|back-end|DBMS", l, re.I)]
@@ -311,6 +411,7 @@ RUNNERS = {
     ("admin_endpoint", "exposure_check"): exposure_check,
     ("form", "sqli_fields"): form_sqli,
     ("login_form", "sqli_auth_bypass"): form_sqli,
+    ("login_form", "default_credentials"): default_credentials,
 }
 
 
@@ -320,6 +421,7 @@ def runnable_now():
         ("query_param", "reflection_check"),  # pure Python, always available
         ("query_param", "xss_param"),
         ("admin_endpoint", "exposure_check"),
+        ("login_form", "default_credentials"),
     ]
     if which("sqlmap"):
         caps += [
