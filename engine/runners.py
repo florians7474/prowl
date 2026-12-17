@@ -469,6 +469,69 @@ def default_credentials(url, probe=None):
     )
 
 
+# ---- cross-site scripting on a form's fields ----
+
+def form_xss(url, probe=None):
+    probe = probe or {}
+    action = probe.get("action") or probe.get("page")
+    if not action or not str(action).startswith("http"):
+        return _result("error", "No action URL for this form.")
+    method = (probe.get("method") or "get").lower()
+    fields = probe.get("fields") or []
+
+    pa = urlparse(action)
+    base = urlunparse(pa._replace(query=""))
+    base_data = {k: (v[0] if v else "1") for k, v in parse_qs(pa.query).items()}
+    for f in fields:
+        base_data.setdefault(f, "1")
+
+    # Test the real input fields, keeping the router (`page`) and submit button in place
+    # so the form still submits the way the app expects.
+    testable = [f for f in fields if not SUBMIT_HINT.search(f) and f.lower() != "page"]
+    if not testable:
+        testable = [f for f in fields if not SUBMIT_HINT.search(f)]
+    if not testable:
+        return _result("inconclusive", "This form has no input field to test (only buttons).")
+
+    token = "prowl" + uuid.uuid4().hex[:6]
+    payload = f'"><{token}>'
+    unencoded, encoded = [], []
+    for name in testable:
+        data = dict(base_data)
+        data[name] = payload
+        try:
+            if method == "post":
+                r = requests.post(base, data=data, timeout=15, headers={"User-Agent": UA})
+            else:
+                r = requests.get(base, params=data, timeout=15, headers={"User-Agent": UA})
+        except requests.RequestException:
+            continue
+        if f"<{token}>" in r.text:
+            unencoded.append(name)
+        elif f"&lt;{token}&gt;" in r.text or token in r.text:
+            encoded.append(name)
+
+    if unencoded:
+        return _result(
+            "present",
+            f"A script-like payload submitted in {', '.join(unencoded)} comes back in the page with its tags intact. "
+            "That is a strong sign of cross-site scripting: the form's input is not escaped on output.",
+            f"Payload {payload} was reflected unencoded for: {', '.join(unencoded)}.",
+            **GUIDANCE["xss"],
+        )
+    if encoded:
+        return _result(
+            "not_present",
+            "The payload was reflected but safely encoded, so the form escapes its output here. XSS is unlikely through these fields.",
+            f"Marker {token} appeared only in encoded form.",
+        )
+    return _result(
+        "not_present",
+        "The payload was not reflected, so reflected XSS through this form's fields is unlikely here.",
+        f"Payload {payload} did not appear in any response.",
+    )
+
+
 def _excerpt(text, limit=1400):
     lines = [l for l in text.splitlines() if l.strip()]
     keep = [l for l in lines if re.search(r"parameter|inject|vulnerable|payload|type:|title:|back-end|DBMS", l, re.I)]
@@ -488,6 +551,7 @@ RUNNERS = {
     ("login_form", "sqli_auth_bypass"): form_sqli,
     ("login_form", "default_credentials"): default_credentials,
     ("query_param", "idor_check"): idor_check,
+    ("form", "xss_fields"): form_xss,
 }
 
 
@@ -499,6 +563,7 @@ def runnable_now():
         ("admin_endpoint", "exposure_check"),
         ("login_form", "default_credentials"),
         ("query_param", "idor_check"),
+        ("form", "xss_fields"),
     ]
     if which("sqlmap"):
         caps += [
