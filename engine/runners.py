@@ -33,7 +33,7 @@ def _result(verdict, summary, evidence=""):
 
 # ---- reflection check (reflected-XSS precondition) ----
 
-def reflection_check(url):
+def reflection_check(url, probe=None):
     p = urlparse(url)
     params = parse_qs(p.query)
     if not params:
@@ -66,7 +66,7 @@ def reflection_check(url):
 
 # ---- reflected XSS probe ----
 
-def xss_param(url):
+def xss_param(url, probe=None):
     p = urlparse(url)
     params = parse_qs(p.query)
     if not params:
@@ -108,7 +108,7 @@ def xss_param(url):
 
 # ---- login/admin exposure check ----
 
-def exposure_check(url):
+def exposure_check(url, probe=None):
     try:
         r = requests.get(url, timeout=15, headers={"User-Agent": UA}, allow_redirects=True)
     except requests.RequestException as exc:
@@ -130,7 +130,7 @@ def exposure_check(url):
 
 # ---- SQL injection via sqlmap ----
 
-def sqli_param(url):
+def sqli_param(url, probe=None):
     if not which("sqlmap"):
         return _result("inconclusive", "sqlmap is not installed in this engine.")
     code, out, err = _run(
@@ -161,6 +161,45 @@ def sqli_param(url):
     )
 
 
+# ---- SQL injection on a form's fields via sqlmap ----
+
+def form_sqli(url, probe=None):
+    if not which("sqlmap"):
+        return _result("inconclusive", "sqlmap is not installed in this engine.")
+    probe = probe or {}
+    page = probe.get("page") or (probe.get("action") if str(probe.get("action", "")).startswith("http") else None)
+    if not page or not page.startswith("http"):
+        return _result("error", "No page URL to load this form from.")
+    # --forms lets sqlmap fetch the page, parse the form, fill its non-target fields
+    # with sensible values, and test each field in turn.
+    code, out, err = _run(
+        ["sqlmap", "-u", page, "--forms", "--batch", "--level=1", "--risk=1",
+         "--technique=BEU", "--disable-coloring", "--flush-session",
+         "--timeout=10", "--retries=1"],
+        timeout=300,
+    )
+    text = (out or "") + "\n" + (err or "")
+    excerpt = _excerpt(text)
+    if re.search(r"is vulnerable|appears to be injectable|identified the following injection point", text, re.I):
+        return _result(
+            "present",
+            "sqlmap found a SQL injection point in this form: one of its fields reaches the database unsafely. "
+            "A confirmed, high-impact finding.",
+            excerpt,
+        )
+    if re.search(r"do not(?: seem to)? (?:appear to )?be injectable|all tested.*not.*injectable|no parameter", text, re.I):
+        return _result(
+            "not_present",
+            "sqlmap tested the form's fields and did not find SQL injection here.",
+            excerpt,
+        )
+    return _result(
+        "inconclusive",
+        "sqlmap ran on the form but could not decide (the page may filter input, or the form was not testable).",
+        excerpt,
+    )
+
+
 def _excerpt(text, limit=1400):
     lines = [l for l in text.splitlines() if l.strip()]
     keep = [l for l in lines if re.search(r"parameter|inject|vulnerable|payload|type:|title:|back-end|DBMS", l, re.I)]
@@ -176,6 +215,8 @@ RUNNERS = {
     ("query_param", "xss_param"): xss_param,
     ("query_param", "sqli_param"): sqli_param,
     ("admin_endpoint", "exposure_check"): exposure_check,
+    ("form", "sqli_fields"): form_sqli,
+    ("login_form", "sqli_auth_bypass"): form_sqli,
 }
 
 
@@ -187,17 +228,19 @@ def runnable_now():
         ("admin_endpoint", "exposure_check"),
     ]
     if which("sqlmap"):
-        caps.append(("query_param", "sqli_param"))
+        caps += [
+            ("query_param", "sqli_param"),
+            ("form", "sqli_fields"),
+            ("login_form", "sqli_auth_bypass"),
+        ]
     return caps
 
 
-def run_test(finding_type, attack_id, url):
+def run_test(finding_type, attack_id, url, probe=None):
     fn = RUNNERS.get((finding_type, attack_id))
     if not fn:
         return _result("unsupported", "This test is not wired yet.")
-    if not url or not url.startswith("http"):
-        return _result("error", "No valid target URL for this test.")
     try:
-        return fn(url)
+        return fn(url, probe)
     except Exception as exc:  # a runner must never crash the request
         return _result("error", "The test could not run.", str(exc))

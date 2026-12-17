@@ -73,13 +73,14 @@ def capabilities():
 class TestRequest(BaseModel):
     finding_type: str
     attack_id: str
-    url: str
+    url: str = ""
+    probe: dict | None = None
 
 
 @app.post("/api/test")
 def api_test(req: TestRequest):
     """Run one guided attack step against a specific entry point."""
-    return run_test(req.finding_type, req.attack_id, (req.url or "").strip())
+    return run_test(req.finding_type, req.attack_id, (req.url or "").strip(), req.probe)
 
 
 @app.get("/")

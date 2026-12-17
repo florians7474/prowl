@@ -150,13 +150,13 @@ function buildFinding(f) {
 
   if (f.attacks && f.attacks.length) {
     body.appendChild(el("div", "steps-label", "What a pentester tries, in order"));
-    f.attacks.forEach((a, i) => body.appendChild(buildStep(a, i + 1, f.type, f.entry_point)));
+    f.attacks.forEach((a, i) => body.appendChild(buildStep(a, i + 1, f.type, f.entry_point, f.probe)));
   }
   wrap.appendChild(body);
   return wrap;
 }
 
-function buildStep(a, num, ftype, entryPoint) {
+function buildStep(a, num, ftype, entryPoint, probe) {
   const step = el("div", "step");
   step.appendChild(el("span", "step-num", String(num)));
 
@@ -165,10 +165,11 @@ function buildStep(a, num, ftype, entryPoint) {
   top.appendChild(el("span", "step-name", a.name));
   top.appendChild(el("span", "noise " + a.noise, a.noise));
 
-  const runnable = a.status !== "observed" && CAPS.has(ftype + "|" + a.id) && /^https?:/.test(entryPoint || "");
+  const hasTarget = /^https?:/.test(entryPoint || "") || (probe && probe.page);
+  const runnable = a.status !== "observed" && CAPS.has(ftype + "|" + a.id) && hasTarget;
   if (runnable) {
     const btn = el("button", "test-btn", "Test");
-    btn.addEventListener("click", () => runTest(btn, main, ftype, a, entryPoint));
+    btn.addEventListener("click", () => runTest(btn, main, ftype, a, entryPoint, probe));
     top.appendChild(btn);
   } else {
     const runBtn = el("button", "step-run", a.status === "observed" ? "observed" : "planned");
@@ -193,7 +194,7 @@ const VERDICTS = {
   error: "Error",
 };
 
-async function runTest(btn, main, ftype, a, url) {
+async function runTest(btn, main, ftype, a, url, probe) {
   btn.disabled = true;
   btn.textContent = "Testing…";
   btn.classList.add("testing");
@@ -205,7 +206,7 @@ async function runTest(btn, main, ftype, a, url) {
     const res = await fetch("/api/test", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ finding_type: ftype, attack_id: a.id, url }),
+      body: JSON.stringify({ finding_type: ftype, attack_id: a.id, url, probe: probe || null }),
     });
     data = await res.json();
   } catch (err) {

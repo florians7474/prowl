@@ -64,6 +64,7 @@ class Finding:
     description: str               # plain-language "why this is worth testing"
     evidence: str = ""             # what was observed
     attacks: list = field(default_factory=list)
+    probe: dict = None             # structured input a Phase 2 runner needs (forms)
 
 
 class _FormInput:
@@ -247,50 +248,8 @@ def analyze(target_url: str) -> dict:
             )
         )
 
-    # ---- A05 / A07 / A01: forms ----
-    for form in scraper.forms:
-        action = urljoin(final_url, form["action"]) if form["action"] else final_url
-        names = [i.name for i in form["inputs"] if i.name]
-        has_password = any(i.itype == "password" for i in form["inputs"])
-        has_file = any(i.itype == "file" for i in form["inputs"])
-
-        if has_password:
-            findings.append(
-                Finding(
-                    type="login_form",
-                    owasp="A07",
-                    title="Login form",
-                    entry_point=f"{form['method'].upper()} {action}",
-                    description="A credential form is the entry point for authentication attacks, worked through from quiet observation to loud brute force.",
-                    evidence="Fields: " + (", ".join(names) or "unnamed"),
-                    attacks=_attacks_for("login_form"),
-                )
-            )
-        else:
-            findings.append(
-                Finding(
-                    type="form",
-                    owasp="A05",
-                    title="Input form",
-                    entry_point=f"{form['method'].upper()} {action}",
-                    description="Any form that reaches the server is a candidate for injection and cross-site scripting.",
-                    evidence="Fields: " + (", ".join(names) or "unnamed"),
-                    attacks=_attacks_for("form"),
-                )
-            )
-
-        if has_file:
-            findings.append(
-                Finding(
-                    type="file_upload",
-                    owasp="A08",
-                    title="File upload field",
-                    entry_point=f"{form['method'].upper()} {action}",
-                    description="An upload point can let a crafted file reach the server, so its validation is worth testing.",
-                    evidence="A file input is present in this form.",
-                    attacks=_attacks_for("file_upload"),
-                )
-            )
+    # ---- A05 / A07 / A08: forms on the homepage ----
+    findings.extend(_extract_forms(scraper.forms, final_url))
 
     # ---- A05 / A01: URL query parameters ----
     params = parse_qs(parsed.query)
@@ -370,6 +329,7 @@ def analyze(target_url: str) -> dict:
     if endpoints:
         pages_fetched += len(endpoints)
         _add_katana_findings(findings, endpoints, base_domain)
+        pages_fetched += _add_forms_from_crawl(sess, endpoints, base_domain, findings)
 
     nuclei_targets = _nuclei_targets(final_url, findings, base_domain)
     nuclei_results = nuclei_scan(nuclei_targets)
@@ -489,6 +449,96 @@ def _meaningful_params(params):
             continue
         out.append(k)
     return out
+
+
+def _extract_forms(forms, page_url):
+    """Turn parsed forms on a page into findings, each carrying a test probe."""
+    out = []
+    for form in forms:
+        action = urljoin(page_url, form["action"]) if form["action"] else page_url
+        method = form["method"].upper()
+        names = [i.name for i in form["inputs"] if i.name]
+        has_password = any(i.itype == "password" for i in form["inputs"])
+        has_file = any(i.itype == "file" for i in form["inputs"])
+        probe = {"page": page_url, "action": action, "method": form["method"].lower(), "fields": names}
+        if has_password:
+            out.append(Finding(
+                type="login_form", owasp="A07", title="Login form",
+                entry_point=f"{method} {action}",
+                description="A credential form is the entry point for authentication attacks, worked through from quiet observation to loud brute force.",
+                evidence="Fields: " + (", ".join(names) or "unnamed"),
+                attacks=_attacks_for("login_form"), probe=probe,
+            ))
+        else:
+            out.append(Finding(
+                type="form", owasp="A05", title="Input form",
+                entry_point=f"{method} {action}",
+                description="Any form that reaches the server is a candidate for injection and cross-site scripting.",
+                evidence="Fields: " + (", ".join(names) or "unnamed"),
+                attacks=_attacks_for("form"), probe=probe,
+            ))
+        if has_file:
+            out.append(Finding(
+                type="file_upload", owasp="A08", title="File upload field",
+                entry_point=f"{method} {action}",
+                description="An upload point can let a crafted file reach the server, so its validation is worth testing.",
+                evidence="A file input is present in this form.",
+                attacks=_attacks_for("file_upload"), probe=probe,
+            ))
+    return out
+
+
+FORM_HINTS = ("login", "signin", "user", "account", "search", "contact", "admin", "index.php")
+
+
+def _add_forms_from_crawl(sess, endpoints, base_domain, findings, limit=20):
+    """Fetch a bounded sample of crawled app pages and detect forms on them, so
+    form-based attack surface (not just the homepage) is covered."""
+    existing = {
+        (f.probe.get("action"), tuple(sorted(f.probe.get("fields", []))))
+        for f in findings if f.probe
+    }
+
+    def score(u):
+        low = u.lower()
+        s = 1 if urlparse(u).query else 0
+        s += sum(1 for kw in FORM_HINTS if kw in low)
+        return -s  # higher score first
+
+    candidates = []
+    for u in endpoints:
+        if not _in_scope(u, base_domain):
+            continue
+        path = urlparse(u).path
+        if STATIC_EXT.search(path):
+            continue
+        last = path.rsplit("/", 1)[-1]
+        if not (path.endswith("/") or path.endswith(".php") or "." not in last):
+            continue
+        candidates.append(u)
+
+    fetched, seen = 0, set()
+    for u in sorted(candidates, key=score):
+        if fetched >= limit:
+            break
+        if u in seen:
+            continue
+        seen.add(u)
+        resp, body = _get(sess, u)
+        fetched += 1
+        if resp is None or not isinstance(body, str):
+            continue
+        sc = _HTMLScraper()
+        try:
+            sc.feed(body)
+        except Exception:
+            continue
+        for f in _extract_forms(sc.forms, str(resp.url)):
+            key = (f.probe.get("action"), tuple(sorted(f.probe.get("fields", []))))
+            if key not in existing:
+                existing.add(key)
+                findings.append(f)
+    return fetched
 
 
 def _add_katana_findings(findings, endpoints, base_domain):
