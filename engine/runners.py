@@ -118,6 +118,17 @@ GUIDANCE = {
             "exists (a single 'invalid username or password'), and add rate-limiting."
         ),
     },
+    "brute_force": {
+        "severity": "Medium",
+        "impact": (
+            "With no lockout or rate-limit, an attacker can keep guessing passwords at "
+            "machine speed until one works."
+        ),
+        "fix": (
+            "Lock or slow an account after a few failed attempts, rate-limit per IP and "
+            "per account, and require multi-factor authentication."
+        ),
+    },
 }
 
 
@@ -551,6 +562,95 @@ def username_enumeration(url, probe=None):
     )
 
 
+# ---- password brute force on a login form ----
+
+LOCKOUT_HINT = re.compile(r"too many|locked|lockout|blocked|rate.?limit|slow down|"
+                          r"try again (?:later|in)|temporarily|captcha", re.I)
+
+BRUTE_PASSWORDS = ["password", "123456", "admin", "admin123", "letmein", "welcome",
+                   "qwerty", "password1", "12345678", "root", "changeme", "abc123"]
+
+
+def brute_force(url, probe=None):
+    probe = probe or {}
+    action = probe.get("action") or probe.get("page")
+    if not action or not str(action).startswith("http"):
+        return _result("error", "No action URL for this form.")
+    method = (probe.get("method") or "get").lower()
+    fields = probe.get("fields") or []
+
+    pa = urlparse(action)
+    base = urlunparse(pa._replace(query=""))
+    base_data = {k: (v[0] if v else "1") for k, v in parse_qs(pa.query).items()}
+    for f in fields:
+        base_data.setdefault(f, "1")
+
+    user_field = next((f for f in fields if USER_HINT.search(f) and not PASS_HINT.search(f)), None)
+    pass_field = next((f for f in fields if PASS_HINT.search(f)), None)
+    if not user_field or not pass_field:
+        return _result("inconclusive", "Could not pick out the username and password fields on this form.")
+
+    username = "admin"
+
+    def submit(pw):
+        data = dict(base_data)
+        data[user_field] = username
+        data[pass_field] = pw
+        try:
+            if method == "post":
+                return requests.post(base, data=data, timeout=15,
+                                     headers={"User-Agent": UA}, allow_redirects=True)
+            return requests.get(base, params=data, timeout=15,
+                                headers={"User-Agent": UA}, allow_redirects=True)
+        except requests.RequestException:
+            return None
+
+    # Baseline: one deliberately wrong password to compare each guess against.
+    base_r = submit("prowl_wrong_" + uuid.uuid4().hex[:8])
+    if base_r is None:
+        return _result("inconclusive", "Could not reach the login form.")
+    base_len = len(base_r.text)
+    base_fail = bool(FAIL_HINT.search(base_r.text))
+
+    attempts, cracked, throttled = 0, None, False
+    for pw in BRUTE_PASSWORDS:
+        r = submit(pw)
+        attempts += 1
+        if r is None:
+            continue
+        if r.status_code == 429 or LOCKOUT_HINT.search(r.text):
+            throttled = True
+            break
+        if ((base_fail and not FAIL_HINT.search(r.text))
+                or abs(len(r.text) - base_len) > max(80, base_len * 0.25)
+                or r.url != base_r.url):
+            cracked = pw
+            break
+
+    if cracked:
+        return _result(
+            "present",
+            f"A password from a common list was accepted for '{username}': the account uses a weak, guessable password.",
+            f"Accepted: {username}/{cracked} after {attempts} attempt(s).",
+            severity="High",
+            impact="An attacker can sign in as this account by guessing from a short list of common passwords.",
+            fix="Enforce strong, unique passwords, lock the account after a few failed attempts, and require multi-factor authentication.",
+        )
+    if throttled:
+        return _result(
+            "not_present",
+            f"The login started blocking or rate-limiting after {attempts} failed attempt(s), so it has some brute-force protection.",
+            f"Throttling or lockout detected on attempt {attempts}.",
+        )
+    return _result(
+        "present",
+        f"The login accepted {attempts} wrong passwords in a row with no lockout or rate-limit. "
+        "Nothing stops an attacker from guessing passwords at machine speed.",
+        f"{attempts} failed attempts for '{username}', no throttling or lockout observed.",
+        **GUIDANCE["brute_force"],
+    )
+
+
 # ---- field mapping on a form (pure observation) ----
 
 def field_mapping(url, probe=None):
@@ -667,6 +767,7 @@ RUNNERS = {
     ("form", "xss_fields"): form_xss,
     ("form", "field_mapping"): field_mapping,
     ("login_form", "username_enumeration"): username_enumeration,
+    ("login_form", "brute_force"): brute_force,
 }
 
 
@@ -681,6 +782,7 @@ def runnable_now():
         ("form", "xss_fields"),
         ("form", "field_mapping"),
         ("login_form", "username_enumeration"),
+        ("login_form", "brute_force"),
     ]
     if which("sqlmap"):
         caps += [
