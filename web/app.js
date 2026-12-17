@@ -48,6 +48,17 @@ const CATEGORY_ORDER = ["A01", "A02", "A03", "A04", "A05", "A06", "A07", "A08", 
 let owaspMeta = {};
 let grouped = {};        // cid -> { category, findings }
 let selected = null;     // currently open category id
+let CAPS = new Set();    // "finding_type|attack_id" that can be tested live
+
+async function loadCapabilities() {
+  try {
+    const res = await fetch("/api/capabilities");
+    const data = await res.json();
+    CAPS = new Set((data.runnable || []).map((c) => c.finding_type + "|" + c.attack_id));
+  } catch (e) {
+    CAPS = new Set();
+  }
+}
 
 function el(tag, cls, text) {
   const n = document.createElement(tag);
@@ -139,13 +150,13 @@ function buildFinding(f) {
 
   if (f.attacks && f.attacks.length) {
     body.appendChild(el("div", "steps-label", "What a pentester tries, in order"));
-    f.attacks.forEach((a, i) => body.appendChild(buildStep(a, i + 1)));
+    f.attacks.forEach((a, i) => body.appendChild(buildStep(a, i + 1, f.type, f.entry_point)));
   }
   wrap.appendChild(body);
   return wrap;
 }
 
-function buildStep(a, num) {
+function buildStep(a, num, ftype, entryPoint) {
   const step = el("div", "step");
   step.appendChild(el("span", "step-num", String(num)));
 
@@ -154,17 +165,68 @@ function buildStep(a, num) {
   top.appendChild(el("span", "step-name", a.name));
   top.appendChild(el("span", "noise " + a.noise, a.noise));
 
-  const runBtn = el("button", "step-run", a.status === "observed" ? "observed" : "planned");
-  runBtn.disabled = true;
-  runBtn.title = a.status === "observed"
-    ? "Confirmed during analysis"
-    : "Guided testing for this step is coming in a later version";
-  top.appendChild(runBtn);
+  const runnable = a.status !== "observed" && CAPS.has(ftype + "|" + a.id) && /^https?:/.test(entryPoint || "");
+  if (runnable) {
+    const btn = el("button", "test-btn", "Test");
+    btn.addEventListener("click", () => runTest(btn, main, ftype, a, entryPoint));
+    top.appendChild(btn);
+  } else {
+    const runBtn = el("button", "step-run", a.status === "observed" ? "observed" : "planned");
+    runBtn.disabled = true;
+    runBtn.title = a.status === "observed"
+      ? "Confirmed during analysis"
+      : "Guided testing for this step is coming in a later version";
+    top.appendChild(runBtn);
+  }
 
   main.appendChild(top);
   main.appendChild(el("div", "step-exp", a.explanation));
   step.appendChild(main);
   return step;
+}
+
+const VERDICTS = {
+  present: "Confirmed",
+  not_present: "Not found",
+  inconclusive: "Inconclusive",
+  unsupported: "Not wired",
+  error: "Error",
+};
+
+async function runTest(btn, main, ftype, a, url) {
+  btn.disabled = true;
+  btn.textContent = "Testing…";
+  btn.classList.add("testing");
+  const old = main.querySelector(".test-result");
+  if (old) old.remove();
+
+  let data;
+  try {
+    const res = await fetch("/api/test", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ finding_type: ftype, attack_id: a.id, url }),
+    });
+    data = await res.json();
+  } catch (err) {
+    data = { verdict: "error", summary: "Could not reach the engine: " + err.message, evidence: "" };
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Test";
+    btn.classList.remove("testing");
+  }
+  main.appendChild(renderTestResult(data));
+}
+
+function renderTestResult(data) {
+  const box = el("div", "test-result " + (data.verdict || "error"));
+  box.appendChild(el("span", "tr-verdict", VERDICTS[data.verdict] || "Result"));
+  box.appendChild(el("div", "tr-summary", data.summary || ""));
+  if (data.evidence) {
+    const ev = el("pre", "tr-ev", data.evidence);
+    box.appendChild(ev);
+  }
+  return box;
 }
 
 function renderSummary(data) {
@@ -231,3 +293,4 @@ form.addEventListener("submit", async (e) => {
 });
 
 loadCatalog();
+loadCapabilities();

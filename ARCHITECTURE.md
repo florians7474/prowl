@@ -114,9 +114,15 @@ user sees, then the real capability wired in behind each door.
    wired: `webanalyze` (the Wappalyzer engine) for technology fingerprinting. Next:
    Katana and Nuclei behind Phase 1, plus the known-vulnerability cross-reference by
    detected version.
-3. **v3 — guided testing.** Phase 2: wire the real runners behind the checklist steps
-   (starting with the mitmproxy intercept-and-modify core and sqlmap), with one-click
-   testing and plain-language result explanations.
+3. **v3 — guided testing (in progress).** Phase 2: each checklist step can run for
+   real. A tool-executor layer (`engine/runners.py`) performs one attack against a
+   finding's entry point and returns a plain-language verdict (present / not_present /
+   inconclusive), surfaced inline under the step. First runners wired: a reflected-XSS
+   precondition check (pure Python, silent) and SQL injection via sqlmap. The UI asks
+   the engine which steps are runnable (`/api/capabilities`) and shows a live Test
+   button only for those; the rest stay `planned`. Next: more runners (XSS payload,
+   IDOR, default-credential checks) and the mitmproxy intercept-and-modify core for
+   manual request tampering.
 4. **Later.** Authenticated testing across the board, broader catalog coverage of all
    ten OWASP categories, session history, scope/authorization gating, and reporting.
 

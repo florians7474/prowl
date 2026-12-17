@@ -19,6 +19,7 @@ import os
 
 from analyzer import analyze, OWASP
 from tools import available as tools_available, TOOL_BINARIES
+from runners import run_test, runnable_now
 
 ROOT = Path(__file__).resolve().parent.parent
 WEB_DIR = ROOT / "web"
@@ -57,6 +58,28 @@ def api_analyze(req: AnalyzeRequest):
     result = analyze(target)
     status = 200 if result.get("ok") else 502
     return JSONResponse(result, status_code=status)
+
+
+@app.get("/api/capabilities")
+def capabilities():
+    """Which guided test steps can run right now, so the UI shows live Test buttons."""
+    return {
+        "runnable": [
+            {"finding_type": ft, "attack_id": aid} for ft, aid in runnable_now()
+        ]
+    }
+
+
+class TestRequest(BaseModel):
+    finding_type: str
+    attack_id: str
+    url: str
+
+
+@app.post("/api/test")
+def api_test(req: TestRequest):
+    """Run one guided attack step against a specific entry point."""
+    return run_test(req.finding_type, req.attack_id, (req.url or "").strip())
 
 
 @app.get("/")
