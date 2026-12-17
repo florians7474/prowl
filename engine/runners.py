@@ -135,7 +135,7 @@ def sqli_param(url, probe=None):
         return _result("inconclusive", "sqlmap is not installed in this engine.")
     level = (probe or {}).get("_level", 2)
     code, out, err = _run(
-        ["sqlmap", "-u", url, "--batch", f"--level={level}", "--risk=2", "--smart",
+        ["sqlmap", "-u", url, "--batch", f"--level={level}", f"--risk={_risk(level)}", "--smart",
          "--technique=BEU", "--disable-coloring", "--flush-session",
          "--timeout=10", "--retries=1"],
         timeout=240,
@@ -166,6 +166,15 @@ def sqli_param(url, probe=None):
 
 SUBMIT_HINT = re.compile(r"submit|button", re.I)
 
+# Map the user-chosen depth to sqlmap level and risk. Risk 3 unlocks OR-based
+# payloads (needed for auth-bypass style forms) but is aggressive, so it is reserved
+# for the deeper settings the user opts into.
+_RISK_FOR_LEVEL = {1: 1, 2: 1, 3: 2, 4: 3, 5: 3}
+
+
+def _risk(level):
+    return _RISK_FOR_LEVEL.get(int(level), 2)
+
 
 def form_sqli(url, probe=None):
     if not which("sqlmap"):
@@ -193,7 +202,7 @@ def form_sqli(url, probe=None):
     if not testable:
         return _result("inconclusive", "This form has no input field to test (only buttons).")
 
-    cmd = ["sqlmap", "--batch", f"--level={level}", "--risk=2", "--technique=BEU",
+    cmd = ["sqlmap", "--batch", f"--level={level}", f"--risk={_risk(level)}", "--technique=BEU",
            "--disable-coloring", "--flush-session", "--timeout=10", "--retries=1",
            "-p", ",".join(testable)]
     if method == "post":
