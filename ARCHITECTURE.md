@@ -118,9 +118,22 @@ user sees, then the real capability wired in behind each door.
    precondition check, cross-site scripting payload probe, SQL injection via sqlmap,
    and a login-exposure check. The UI asks the engine which steps are runnable
    (`/api/capabilities`) and shows a live Test button only for those; the rest stay
-   `planned`. Next: access-control, default-credential and brute-force runners,
-   WordPress via WPScan, replaying each Nuclei finding, and the mitmproxy
-   intercept-and-modify core for manual request tampering.
+   `planned`. A confirmed verdict carries plain-language guidance (severity, impact,
+   fix) rendered above a collapsible technical log.
+
+   The remaining Phase 2 milestones, in order:
+
+   1. **Prove it.** On a confirmed injection, run one extra harmless query that
+      extracts real data from the target (database name, current SQL user, row
+      counts) and surface it as proof, turning a claim into a demonstration.
+   2. **Nuclei runner.** A Test button on each Nuclei detection, replaying it on
+      demand into the same plain-language verdict — the widest coverage per line of code.
+   3. **Repeater** (mitmproxy). The intercept-and-modify core: capture a request,
+      change it by hand, replay it, read the response. Burp's Repeater, built on
+      mitmproxy, and the layer authenticated sessions later flow through.
+   4. **Intruder** (ffuf). Guided fuzzing and controlled brute force: mark positions
+      in a request and fire a payload list for enumeration, path and admin discovery,
+      and credential testing.
 4. **Later.** Authenticated testing of the private area, broader catalog coverage of
    all ten OWASP categories, session history, an authorization gate, and an exportable
    report.

@@ -164,7 +164,13 @@ Prowl ships as a self-contained container: the engine plus the open source tools
 
 **Phase 2 — test (underway).** Each checklist step can run for real: click **Test** and Prowl performs that one attack against the specific entry point, then returns a plain-language verdict with evidence. Live so far: a reflected-XSS precondition check, a cross-site scripting payload probe, SQL injection via sqlmap, and a login-exposure check. The interface shows a live Test button only for steps the engine can actually run; the rest stay marked as planned.
 
-**Next.** More guided runners (access control, default credentials, brute force, WordPress via WPScan, replaying each Nuclei finding), the mitmproxy intercept-and-modify core for manual request tampering, authenticated testing of the private area, an exportable session report, and an authorization gate.
+**Roadmap.** The next milestones, in order:
+
+1. **Prove it** — on a confirmed injection, run one extra, harmless query that pulls real data from the target (database name, current SQL user, row counts) and show it, so a confirmed finding becomes a demonstration instead of a claim.
+2. **Nuclei runner** — a Test button on each Nuclei detection from Phase 1, replaying it on demand into the same plain-language verdict. Best coverage for the least code.
+3. **Repeater** (mitmproxy) — the intercept-and-modify core: capture a request, change it by hand, replay it, read the response. Burp's Repeater, built on mitmproxy, and the foundation the rest sits on.
+4. **Intruder** (ffuf) — guided fuzzing and controlled brute force: mark positions in a request and fire a payload list for enumeration, path and admin discovery, and credential testing.
+5. **Authenticated testing, exportable report, authorization gate** — carry a user-supplied session through both phases to reach the private area, export a session report, and gate testing behind an explicit scope confirmation.
 
 ---
 
