@@ -17,12 +17,14 @@ const SCAN_PHASES = [
   "Mapping findings to OWASP…",
 ];
 let phaseTimer = null;
+let elapsedTimer = null;
 
 function startScanning() {
   progressEl.classList.add("on");
   statusEl.classList.remove("error");
   statusEl.classList.add("scanning");
   button.textContent = "Analyzing…";
+  const start = Date.now();
   let i = 0;
   statusEl.textContent = SCAN_PHASES[0];
   phaseTimer = setInterval(() => {
@@ -31,6 +33,14 @@ function startScanning() {
       statusEl.textContent = SCAN_PHASES[i];
     }
   }, 3500);
+  // Once the scripted phases are done the tool scans are still running, so show an
+  // honest elapsed timer instead of a label that looks frozen.
+  elapsedTimer = setInterval(() => {
+    if (i >= SCAN_PHASES.length - 1) {
+      const s = Math.round((Date.now() - start) / 1000);
+      statusEl.textContent = `Running tool scans (katana, nuclei)… ${s}s. This can take a minute or two.`;
+    }
+  }, 1000);
 }
 
 function stopScanning() {
@@ -40,6 +50,10 @@ function stopScanning() {
   if (phaseTimer) {
     clearInterval(phaseTimer);
     phaseTimer = null;
+  }
+  if (elapsedTimer) {
+    clearInterval(elapsedTimer);
+    elapsedTimer = null;
   }
 }
 

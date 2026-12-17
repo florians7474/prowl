@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 import re
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, asdict
 from html.parser import HTMLParser
 from pathlib import Path
@@ -164,17 +165,21 @@ def analyze(target_url: str) -> dict:
     except Exception:
         pass
 
-    # ---- Technology fingerprinting ----
-    # Baseline (pure Python), then enrich with the real Wappalyzer engine if present.
+    # ---- Technology fingerprinting (baseline now; real engine joined later) ----
     cookie_names = _cookie_names(resp)
     technologies = fingerprint(headers, body, cookie_names, scraper.generators, scraper.scripts)
     tech_engine = "baseline"
-    real_techs = webanalyze_fingerprint(final_url)
-    if real_techs:
-        technologies = _merge_techs(real_techs, technologies)
-        tech_engine = "webanalyze"
-    tech_names = {t["name"].lower() for t in technologies}
-    is_wordpress = "wordpress" in tech_names
+
+    # The three heavy tools (webanalyze, katana, nuclei) are independent and dominate
+    # wall-clock time, so launch them together up front and build the baseline,
+    # pure-Python findings while they run. nuclei works at host level, so it does not
+    # need katana's crawl to choose its targets.
+    avail = tools_available()
+    base_domain = _base_domain(parsed.netloc)
+    pool = ThreadPoolExecutor(max_workers=3)
+    fut_web = pool.submit(webanalyze_fingerprint, final_url)
+    fut_katana = pool.submit(katana_crawl, final_url)
+    fut_nuclei = pool.submit(nuclei_scan, _nuclei_targets(final_url, [], base_domain))
 
     # ---- A04: transport security ----
     if parsed.scheme != "https":
@@ -232,22 +237,6 @@ def analyze(target_url: str) -> dict:
             )
         )
 
-    # ---- A02: server / technology version disclosure ----
-    disclosed = [t for t in technologies if t["version"]]
-    if disclosed:
-        label = ", ".join(f"{t['name']} {t['version']}" for t in disclosed)
-        findings.append(
-            Finding(
-                type="version_disclosure",
-                owasp="A03",
-                title="Software versions disclosed",
-                entry_point="Response headers / HTML",
-                description="The target reveals the exact version of software it runs, which can be matched against known vulnerabilities.",
-                evidence=label,
-                attacks=_attacks_for("version_disclosure"),
-            )
-        )
-
     # ---- A05 / A07 / A08: forms on the homepage ----
     findings.extend(_extract_forms(scraper.forms, final_url))
 
@@ -265,41 +254,6 @@ def analyze(target_url: str) -> dict:
                 attacks=_attacks_for("query_param"),
             )
         )
-
-    # ---- A03 / A07 / A02: WordPress ----
-    if is_wordpress:
-        wp_version = _wordpress_version(body)
-        if wp_version:
-            for t in technologies:
-                if t["name"] == "WordPress" and not t["version"]:
-                    t["version"] = wp_version
-        findings.append(
-            Finding(
-                type="wordpress",
-                owasp="A03",
-                title="WordPress detected" + (f" (version {wp_version})" if wp_version else ""),
-                entry_point=final_url,
-                description="WordPress carries its own family of weaknesses: vulnerable plugins and themes, user enumeration and a known login page.",
-                evidence="WordPress markers found in the page." + (f" Version {wp_version}." if wp_version else ""),
-                attacks=_attacks_for("wordpress"),
-            )
-        )
-        # Light, targeted probes for the well-known admin login.
-        wp_login = urljoin(final_url, "/wp-login.php")
-        lr, _ = _get(sess, wp_login, method="HEAD")
-        pages_fetched += 1
-        if lr is not None and lr.status_code < 400:
-            findings.append(
-                Finding(
-                    type="admin_endpoint",
-                    owasp="A07",
-                    title="WordPress admin login exposed",
-                    entry_point=wp_login,
-                    description="The WordPress login page is reachable from the outside, the entry point for credential attacks.",
-                    evidence=f"HEAD {wp_login} returned {lr.status_code}.",
-                    attacks=_attacks_for("admin_endpoint"),
-                )
-            )
 
     # ---- A01 / A02: robots.txt disclosure ----
     robots_url = urljoin(f"{parsed.scheme}://{parsed.netloc}", "/robots.txt")
@@ -321,22 +275,79 @@ def analyze(target_url: str) -> dict:
                 )
             )
 
-    # ---- Deeper analysis with real tools (when installed) ----
-    avail = tools_available()
-    base_domain = _base_domain(parsed.netloc)
+    # ---- Join the fingerprint engine and add technology-dependent findings ----
+    real_techs = fut_web.result()
+    if real_techs:
+        technologies = _merge_techs(real_techs, technologies)
+        tech_engine = "webanalyze"
+    tech_names = {t["name"].lower() for t in technologies}
+    is_wordpress = "wordpress" in tech_names
 
-    endpoints = katana_crawl(final_url)
+    # ---- A02 / A03: server / technology version disclosure ----
+    disclosed = [t for t in technologies if t["version"]]
+    if disclosed:
+        label = ", ".join(f"{t['name']} {t['version']}" for t in disclosed)
+        findings.append(
+            Finding(
+                type="version_disclosure",
+                owasp="A03",
+                title="Software versions disclosed",
+                entry_point="Response headers / HTML",
+                description="The target reveals the exact version of software it runs, which can be matched against known vulnerabilities.",
+                evidence=label,
+                attacks=_attacks_for("version_disclosure"),
+            )
+        )
+
+    # ---- A03 / A07 / A02: WordPress ----
+    if is_wordpress:
+        wp_version = _wordpress_version(body)
+        if wp_version:
+            for t in technologies:
+                if t["name"] == "WordPress" and not t["version"]:
+                    t["version"] = wp_version
+        findings.append(
+            Finding(
+                type="wordpress",
+                owasp="A03",
+                title="WordPress detected" + (f" (version {wp_version})" if wp_version else ""),
+                entry_point=final_url,
+                description="WordPress carries its own family of weaknesses: vulnerable plugins and themes, user enumeration and a known login page.",
+                evidence="WordPress markers found in the page." + (f" Version {wp_version}." if wp_version else ""),
+                attacks=_attacks_for("wordpress"),
+            )
+        )
+        # Light, targeted probe for the well-known admin login.
+        wp_login = urljoin(final_url, "/wp-login.php")
+        lr, _ = _get(sess, wp_login, method="HEAD")
+        pages_fetched += 1
+        if lr is not None and lr.status_code < 400:
+            findings.append(
+                Finding(
+                    type="admin_endpoint",
+                    owasp="A07",
+                    title="WordPress admin login exposed",
+                    entry_point=wp_login,
+                    description="The WordPress login page is reachable from the outside, the entry point for credential attacks.",
+                    evidence=f"HEAD {wp_login} returned {lr.status_code}.",
+                    attacks=_attacks_for("admin_endpoint"),
+                )
+            )
+
+    # ---- Join the crawl (katana) and derive findings from it ----
+    endpoints = fut_katana.result()
     if endpoints:
         pages_fetched += len(endpoints)
         _add_katana_findings(findings, endpoints, base_domain)
         pages_fetched += _add_forms_from_crawl(sess, endpoints, base_domain, findings)
 
-    nuclei_targets = _nuclei_targets(final_url, findings, base_domain)
-    nuclei_results = nuclei_scan(nuclei_targets)
+    # ---- Join nuclei detections ----
+    nuclei_results = fut_nuclei.result()
     if nuclei_results:
         for n in nuclei_results:
             findings.append(_nuclei_finding(n))
 
+    pool.shutdown(wait=False)
     findings = _dedupe_findings(findings)
 
     # Which tools actually ran this analysis (binary present = it was invoked).

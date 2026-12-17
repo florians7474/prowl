@@ -171,7 +171,8 @@ def nuclei_scan(targets, timeout=360):
             ["nuclei", "-list", tf.name, "-jsonl", "-silent",
              "-severity", "low,medium,high,critical",
              "-tags", "misconfig,exposure,default-login,cve,disclosure,takeover",
-             "-rl", "50", "-timeout", "8", "-retries", "1"],
+             "-c", "50", "-rl", "200", "-timeout", "6", "-retries", "1",
+             "-no-interactsh"],
             timeout=timeout,
         )
     finally:
@@ -199,7 +200,7 @@ def nuclei_scan(targets, timeout=360):
             "name": info.get("name") or obj.get("template-id") or "nuclei finding",
             "severity": (info.get("severity") or "info").lower(),
             "tags": tags,
-            "matched_at": obj.get("matched-at") or obj.get("host") or url,
+            "matched_at": obj.get("matched-at") or obj.get("host") or targets[0],
             "description": (info.get("description") or "").strip(),
         })
     return res or None
