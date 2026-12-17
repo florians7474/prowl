@@ -265,6 +265,15 @@ function renderTestResult(data) {
     box.appendChild(fix);
   }
 
+  if (data.reproduce) {
+    const rep = el("div", "tr-block tr-repro");
+    rep.appendChild(el("div", "tr-block-label", "Reproduce it yourself"));
+    if (data.explain) rep.appendChild(el("div", "tr-block-text", data.explain));
+    const cmd = el("code", "tr-cmd", data.reproduce);
+    rep.appendChild(cmd);
+    box.appendChild(rep);
+  }
+
   if (data.evidence) {
     const det = el("details", "tr-log");
     det.appendChild(el("summary", null, "Technical log"));

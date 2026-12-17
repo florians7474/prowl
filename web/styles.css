@@ -313,6 +313,27 @@ body {
   padding: 8px 11px;
 }
 .tr-fix .tr-block-label { color: var(--silent); }
+.tr-repro {
+  border-left: 3px solid #6b7a99;
+  background: #f3f5fa;
+  border-radius: 6px;
+  padding: 8px 11px;
+}
+.tr-repro .tr-block-label { color: #4a5a7a; }
+.tr-cmd {
+  display: block;
+  margin-top: 7px;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: #2b3440;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 9px 11px;
+  white-space: pre-wrap;
+  word-break: break-all;
+  user-select: all;
+}
 .tr-log { margin-top: 10px; }
 .tr-log summary {
   cursor: pointer;

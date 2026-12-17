@@ -17,6 +17,7 @@ Verdicts:
 from __future__ import annotations
 
 import re
+import shlex
 import uuid
 from urllib.parse import urlparse, parse_qs, urlencode, urlunparse
 
@@ -25,6 +26,12 @@ import requests
 from tools import which, _run
 
 UA = "Prowl/0.1 (+security-testing)"
+
+
+def _repro(parts):
+    """A clean, copy-pasteable command string from an argv list, so the user can
+    run the exact same thing Prowl ran and see the result for themselves."""
+    return shlex.join(parts)
 
 
 def _result(verdict, summary, evidence="", **extra):
@@ -155,7 +162,7 @@ def reflection_check(url, probe=None):
     if not params:
         return _result("inconclusive", "This URL has no query parameters to test.")
     marker = "prowl" + uuid.uuid4().hex[:8]
-    reflected = []
+    reflected, hit_url = [], None
     for name in params:
         probe = {k: v[:] for k, v in params.items()}
         probe[name] = [marker]
@@ -166,12 +173,17 @@ def reflection_check(url, probe=None):
             continue
         if marker in r.text:
             reflected.append(name)
+            if hit_url is None:
+                hit_url = test_url
     if reflected:
         return _result(
             "present",
             f"The value of {', '.join(reflected)} comes back unencoded in the page. "
             "That is the precondition for reflected cross-site scripting; the next step is to try an actual script payload.",
             f"Injected marker {marker} was echoed in the response for: {', '.join(reflected)}.",
+            reproduce=_repro(["curl", hit_url]),
+            explain=(f"Prowl put a unique marker ({marker}) in the parameter and found it echoed back "
+                     "verbatim in the page. Whatever a page echoes unencoded, a browser will also run if it is a script."),
             **GUIDANCE["xss_precondition"],
         )
     return _result(
@@ -190,7 +202,7 @@ def xss_param(url, probe=None):
         return _result("inconclusive", "This URL has no query parameters to test.")
     token = "prowl" + uuid.uuid4().hex[:6]
     payload = f'"><{token}>'
-    unencoded, encoded = [], []
+    unencoded, encoded, hit_url = [], [], None
     for name in params:
         probe = {k: v[:] for k, v in params.items()}
         probe[name] = [payload]
@@ -201,6 +213,8 @@ def xss_param(url, probe=None):
             continue
         if f"<{token}>" in r.text:
             unencoded.append(name)
+            if hit_url is None:
+                hit_url = test_url
         elif f"&lt;{token}&gt;" in r.text or token in r.text:
             encoded.append(name)
     if unencoded:
@@ -209,6 +223,10 @@ def xss_param(url, probe=None):
             f"A script-like payload injected into {', '.join(unencoded)} comes back in the page with its tags intact. "
             "That is a strong sign of cross-site scripting: the input is not being escaped.",
             f"Payload {payload} was reflected unencoded for: {', '.join(unencoded)}.",
+            reproduce=_repro(["curl", hit_url]),
+            explain=(f"Prowl put the payload {payload} in the parameter. The `\"><...>` opens a new HTML tag; "
+                     "because it comes back in the page as real tags (not escaped text), a browser would execute "
+                     "a script placed the same way."),
             **GUIDANCE["xss"],
         )
     if encoded:
@@ -267,6 +285,11 @@ def sqli_param(url, probe=None):
             "sqlmap found a SQL injection point: the parameter reaches the database unsafely. "
             "This is a confirmed, high-impact finding, verify and fix it.",
             excerpt,
+            reproduce=_repro(["sqlmap", "-u", url, f"--level={level}", f"--risk={_risk(level)}",
+                              "--technique=BEU", "--batch"]),
+            explain=("sqlmap slips SQL-breaking strings into each URL parameter and watches how the page "
+                     "reacts. A reaction only the database could produce is what confirms the injection; "
+                     "add --dbs or --dump to the same command to read data out."),
             **GUIDANCE["sqli"],
         )
     if re.search(r"do not(?: seem to)? (?:appear to )?be injectable|all tested parameters.*not.*injectable", text, re.I):
@@ -325,10 +348,14 @@ def form_sqli(url, probe=None):
     cmd = ["sqlmap", "--batch", f"--level={level}", f"--risk={_risk(level)}", "--technique=BEU",
            "--disable-coloring", "--flush-session", "--timeout=10", "--retries=1",
            "-p", ",".join(testable)]
+    repro_parts = ["sqlmap", "-p", ",".join(testable), f"--level={level}", f"--risk={_risk(level)}",
+                   "--technique=BEU", "--batch"]
     if method == "post":
         cmd += ["-u", base, "--data", urlencode(data)]
+        repro_parts += ["-u", base, "--data", urlencode(data)]
     else:
         cmd += ["-u", base + "?" + urlencode(data)]
+        repro_parts += ["-u", base + "?" + urlencode(data)]
 
     code, out, err = _run(cmd, timeout=300)
     text = (out or "") + "\n" + (err or "")
@@ -339,6 +366,11 @@ def form_sqli(url, probe=None):
             "sqlmap found a SQL injection point in this form: one of its fields reaches the database unsafely. "
             "A confirmed, high-impact finding.",
             excerpt,
+            reproduce=_repro(repro_parts),
+            explain=(f"sqlmap submits the form over and over with SQL-breaking values in the "
+                     f"{', '.join(testable)} field(s), keeping the other fields intact so the query still runs, "
+                     "and confirms the injection when the database's own behaviour shows through. Add --dbs or "
+                     "--dump to read data out."),
             **GUIDANCE["sqli"],
         )
     if re.search(r"do not(?: seem to)? (?:appear to )?be injectable|all tested.*not.*injectable|no parameter", text, re.I):
@@ -726,7 +758,7 @@ def form_xss(url, probe=None):
 
     token = "prowl" + uuid.uuid4().hex[:6]
     payload = f'"><{token}>'
-    unencoded, encoded = [], []
+    unencoded, encoded, hit_data = [], [], None
     for name in testable:
         data = dict(base_data)
         data[name] = payload
@@ -739,15 +771,25 @@ def form_xss(url, probe=None):
             continue
         if f"<{token}>" in r.text:
             unencoded.append(name)
+            if hit_data is None:
+                hit_data = data
         elif f"&lt;{token}&gt;" in r.text or token in r.text:
             encoded.append(name)
 
     if unencoded:
+        if method == "post":
+            repro = _repro(["curl", "-X", "POST", base, "--data", urlencode(hit_data)])
+        else:
+            repro = _repro(["curl", base + "?" + urlencode(hit_data)])
         return _result(
             "present",
             f"A script-like payload submitted in {', '.join(unencoded)} comes back in the page with its tags intact. "
             "That is a strong sign of cross-site scripting: the form's input is not escaped on output.",
             f"Payload {payload} was reflected unencoded for: {', '.join(unencoded)}.",
+            reproduce=repro,
+            explain=(f"Prowl submitted the form with {payload} in the {', '.join(unencoded)} field. "
+                     "The `\"><...>` opens a new HTML tag; because it comes back as real tags, a browser would "
+                     "run a script placed the same way."),
             **GUIDANCE["xss"],
         )
     if encoded:
@@ -795,13 +837,14 @@ def sqli_prove(url, probe=None):
         return _result("inconclusive", "sqlmap is not installed in this engine.")
     probe = probe or {}
     level = probe.get("_level", 2)
-    cmd = ["sqlmap", "--batch", f"--level={level}", f"--risk={_risk(level)}",
-           "--technique=BEU", "--disable-coloring", "--flush-session",
-           "--timeout=10", "--retries=1"]
+    base_flags = ["--batch", f"--level={level}", f"--risk={_risk(level)}",
+                  "--technique=BEU", "--disable-coloring", "--flush-session",
+                  "--timeout=10", "--retries=1"]
 
     # Form entry point: target its real input fields, keeping router and submit in place.
     action = probe.get("action") or probe.get("page")
     fields = probe.get("fields") or []
+    target = []
     if action and str(action).startswith("http") and fields:
         pa = urlparse(action)
         data = {k: (v[0] if v else "1") for k, v in parse_qs(pa.query).items()}
@@ -813,14 +856,18 @@ def sqli_prove(url, probe=None):
             testable = [f for f in fields if not SUBMIT_HINT.search(f)]
         if not testable:
             return _result("inconclusive", "This form has no input field to prove against.")
-        cmd += ["-p", ",".join(testable)]
+        target += ["-p", ",".join(testable)]
         if (probe.get("method") or "get").lower() == "post":
-            cmd += ["-u", base, "--data", urlencode(data)]
+            target += ["-u", base, "--data", urlencode(data)]
         else:
-            cmd += ["-u", base + "?" + urlencode(data)]
+            target += ["-u", base + "?" + urlencode(data)]
     else:
-        cmd += ["-u", url]
-    cmd += PROVE_FLAGS
+        target += ["-u", url]
+
+    cmd = ["sqlmap"] + base_flags + target + PROVE_FLAGS
+    # A clean version the user can paste, without Prowl's internal noise flags.
+    repro = _repro(["sqlmap"] + target + [f"--level={level}", f"--risk={_risk(level)}",
+                   "--technique=BEU", "--batch"] + PROVE_FLAGS)
 
     code, out, err = _run(cmd, timeout=300)
     text = (out or "") + "\n" + (err or "")
@@ -848,6 +895,10 @@ def sqli_prove(url, probe=None):
             "Proof pulled straight from your target through the injection: " + headline + ". "
             "This is real data read out of the database, not a guess, so the injection is genuinely exploitable.",
             "\n".join(lines) + "\n\n--- sqlmap ---\n" + _excerpt(text),
+            reproduce=repro,
+            explain=("This is the exact sqlmap command Prowl ran. The flags --current-db, --current-user and "
+                     "--dbs ask the database, through the injection, for its own name, the user it runs as and "
+                     "the list of databases. Swap in --dump to read a whole table."),
             **GUIDANCE["sqli"],
         )
     if re.search(r"do not(?: seem to)? (?:appear to )?be injectable|all tested.*not.*injectable|not injectable", text, re.I):
