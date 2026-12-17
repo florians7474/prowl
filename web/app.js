@@ -227,11 +227,34 @@ async function runTest(btn, main, ftype, a, url, probe) {
 
 function renderTestResult(data) {
   const box = el("div", "test-result " + (data.verdict || "error"));
-  box.appendChild(el("span", "tr-verdict", VERDICTS[data.verdict] || "Result"));
+
+  const head = el("div", "tr-head");
+  head.appendChild(el("span", "tr-verdict", VERDICTS[data.verdict] || "Result"));
+  if (data.severity) {
+    head.appendChild(el("span", "tr-sev sev-" + data.severity.toLowerCase(), data.severity));
+  }
+  box.appendChild(head);
+
   box.appendChild(el("div", "tr-summary", data.summary || ""));
+
+  if (data.impact) {
+    const imp = el("div", "tr-block");
+    imp.appendChild(el("div", "tr-block-label", "What this lets an attacker do"));
+    imp.appendChild(el("div", "tr-block-text", data.impact));
+    box.appendChild(imp);
+  }
+  if (data.fix) {
+    const fix = el("div", "tr-block tr-fix");
+    fix.appendChild(el("div", "tr-block-label", "How to fix it"));
+    fix.appendChild(el("div", "tr-block-text", data.fix));
+    box.appendChild(fix);
+  }
+
   if (data.evidence) {
-    const ev = el("pre", "tr-ev", data.evidence);
-    box.appendChild(ev);
+    const det = el("details", "tr-log");
+    det.appendChild(el("summary", null, "Technical log"));
+    det.appendChild(el("pre", "tr-ev", data.evidence));
+    box.appendChild(det);
   }
   return box;
 }

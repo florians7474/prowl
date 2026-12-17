@@ -27,8 +27,64 @@ from tools import which, _run
 UA = "Prowl/0.1 (+security-testing)"
 
 
-def _result(verdict, summary, evidence=""):
-    return {"verdict": verdict, "summary": summary, "evidence": evidence}
+def _result(verdict, summary, evidence="", **extra):
+    out = {"verdict": verdict, "summary": summary, "evidence": evidence}
+    out.update(extra)
+    return out
+
+
+# Plain-language guidance attached to a confirmed verdict: what the hole lets an
+# attacker do, and how to close it. Keyed by weakness kind, not by runner, so
+# several runners can share the same advice.
+GUIDANCE = {
+    "sqli": {
+        "severity": "Critical",
+        "impact": (
+            "Anyone can talk straight to the database through this entry point: "
+            "read every account and password, sign in without a valid password, "
+            "or change and delete data."
+        ),
+        "fix": (
+            "Use parameterised queries (prepared statements) so a submitted value "
+            "can never change the SQL. Never build the query by pasting the input "
+            "into the string. An ORM or the database driver's binding API does this "
+            "for you."
+        ),
+    },
+    "xss": {
+        "severity": "High",
+        "impact": (
+            "An attacker can make a victim's browser run their script through a "
+            "crafted link: steal the session, act as the victim, or deface the page."
+        ),
+        "fix": (
+            "HTML-encode user input on output so the browser shows it as text, not "
+            "markup. Add a Content-Security-Policy header as a second layer."
+        ),
+    },
+    "xss_precondition": {
+        "severity": "Low",
+        "impact": (
+            "Not a confirmed hole yet: the input is echoed back unencoded, which is "
+            "the precondition for cross-site scripting. Run the XSS step to confirm."
+        ),
+        "fix": (
+            "If the XSS step confirms it, HTML-encode this input wherever it is "
+            "printed back into the page."
+        ),
+    },
+    "exposure": {
+        "severity": "Info",
+        "impact": (
+            "Not a flaw on its own: this login/admin page is simply reachable from "
+            "outside, so it is a valid door for the credential attacks below."
+        ),
+        "fix": (
+            "Add rate-limiting and multi-factor authentication, and restrict the "
+            "admin area to trusted networks where you can."
+        ),
+    },
+}
 
 
 # ---- reflection check (reflected-XSS precondition) ----
@@ -56,6 +112,7 @@ def reflection_check(url, probe=None):
             f"The value of {', '.join(reflected)} comes back unencoded in the page. "
             "That is the precondition for reflected cross-site scripting; the next step is to try an actual script payload.",
             f"Injected marker {marker} was echoed in the response for: {', '.join(reflected)}.",
+            **GUIDANCE["xss_precondition"],
         )
     return _result(
         "not_present",
@@ -92,6 +149,7 @@ def xss_param(url, probe=None):
             f"A script-like payload injected into {', '.join(unencoded)} comes back in the page with its tags intact. "
             "That is a strong sign of cross-site scripting: the input is not being escaped.",
             f"Payload {payload} was reflected unencoded for: {', '.join(unencoded)}.",
+            **GUIDANCE["xss"],
         )
     if encoded:
         return _result(
@@ -120,6 +178,7 @@ def exposure_check(url, probe=None):
             f"The login/admin page is reachable from outside (HTTP {code}). It is a valid entry point for the "
             "credential attacks below; the key defenses to check next are rate-limiting and multi-factor authentication.",
             f"GET {url} -> {code}, final URL {r.url}",
+            **GUIDANCE["exposure"],
         )
     return _result(
         "not_present",
@@ -148,6 +207,7 @@ def sqli_param(url, probe=None):
             "sqlmap found a SQL injection point: the parameter reaches the database unsafely. "
             "This is a confirmed, high-impact finding, verify and fix it.",
             excerpt,
+            **GUIDANCE["sqli"],
         )
     if re.search(r"do not(?: seem to)? (?:appear to )?be injectable|all tested parameters.*not.*injectable", text, re.I):
         return _result(
@@ -219,6 +279,7 @@ def form_sqli(url, probe=None):
             "sqlmap found a SQL injection point in this form: one of its fields reaches the database unsafely. "
             "A confirmed, high-impact finding.",
             excerpt,
+            **GUIDANCE["sqli"],
         )
     if re.search(r"do not(?: seem to)? (?:appear to )?be injectable|all tested.*not.*injectable|no parameter", text, re.I):
         return _result(
