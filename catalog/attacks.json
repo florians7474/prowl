@@ -24,6 +24,13 @@
       "status": "planned"
     },
     {
+      "id": "sqli_prove",
+      "name": "Prove it (extract data)",
+      "noise": "noisy",
+      "explanation": "Once injection is confirmed, pull real data through the login form (the database name, the current user, the list of databases) to show the hole is genuinely exploitable, not just theoretical.",
+      "status": "planned"
+    },
+    {
       "id": "brute_force",
       "name": "Password brute force",
       "noise": "noisy",
@@ -62,6 +69,13 @@
       "status": "planned"
     },
     {
+      "id": "sqli_prove",
+      "name": "Prove it (extract data)",
+      "noise": "noisy",
+      "explanation": "Once injection is confirmed, pull real data through it (the database name, the current user, the list of databases) to show the hole is genuinely exploitable, not just theoretical.",
+      "status": "planned"
+    },
+    {
       "id": "xss_param",
       "name": "Cross-site scripting",
       "noise": "moderate",
@@ -83,6 +97,13 @@
       "name": "SQL injection",
       "noise": "moderate",
       "explanation": "Inject SQL syntax into the form fields and watch for database errors or changed behaviour.",
+      "status": "planned"
+    },
+    {
+      "id": "sqli_prove",
+      "name": "Prove it (extract data)",
+      "noise": "noisy",
+      "explanation": "Once injection is confirmed, pull real data through the form (the database name, the current user, the list of databases) to show the hole is genuinely exploitable, not just theoretical.",
       "status": "planned"
     },
     {
