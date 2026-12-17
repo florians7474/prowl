@@ -206,7 +206,13 @@ async function runTest(btn, main, ftype, a, url, probe) {
     const res = await fetch("/api/test", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ finding_type: ftype, attack_id: a.id, url, probe: probe || null }),
+      body: JSON.stringify({
+        finding_type: ftype,
+        attack_id: a.id,
+        url,
+        probe: probe || null,
+        level: parseInt((document.getElementById("sql-level") || {}).value || "2", 10),
+      }),
     });
     data = await res.json();
   } catch (err) {

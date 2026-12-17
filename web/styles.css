@@ -80,6 +80,21 @@ body {
 #analyze-btn:hover { background: #7f2a0e; }
 #analyze-btn:disabled { opacity: 0.55; cursor: progress; }
 
+.options { display: flex; align-items: center; gap: 10px; margin: 12px 2px 0; flex-wrap: wrap; }
+.options label { font-size: 13px; color: var(--muted); font-weight: 600; }
+#sql-level {
+  font-family: var(--sans);
+  font-size: 13px;
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--border-strong);
+  border-radius: 7px;
+  padding: 5px 9px;
+  cursor: pointer;
+}
+#sql-level:focus { outline: none; border-color: var(--accent); }
+.options-note { font-size: 12px; color: var(--muted); }
+
 .progress {
   height: 4px;
   background: var(--border);

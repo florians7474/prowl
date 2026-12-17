@@ -133,8 +133,9 @@ def exposure_check(url, probe=None):
 def sqli_param(url, probe=None):
     if not which("sqlmap"):
         return _result("inconclusive", "sqlmap is not installed in this engine.")
+    level = (probe or {}).get("_level", 2)
     code, out, err = _run(
-        ["sqlmap", "-u", url, "--batch", "--level=2", "--risk=2", "--smart",
+        ["sqlmap", "-u", url, "--batch", f"--level={level}", "--risk=2", "--smart",
          "--technique=BEU", "--disable-coloring", "--flush-session",
          "--timeout=10", "--retries=1"],
         timeout=240,
@@ -172,8 +173,9 @@ def form_sqli(url, probe=None):
         return _result("error", "No page URL to load this form from.")
     # --forms lets sqlmap fetch the page, parse the form, fill its non-target fields
     # with sensible values, and test each field in turn.
+    level = probe.get("_level", 2)
     code, out, err = _run(
-        ["sqlmap", "-u", page, "--forms", "--batch", "--level=2", "--risk=2",
+        ["sqlmap", "-u", page, "--forms", "--batch", f"--level={level}", "--risk=2",
          "--technique=BEU", "--disable-coloring", "--flush-session",
          "--timeout=10", "--retries=1"],
         timeout=300,
@@ -236,11 +238,13 @@ def runnable_now():
     return caps
 
 
-def run_test(finding_type, attack_id, url, probe=None):
+def run_test(finding_type, attack_id, url, probe=None, level=2):
     fn = RUNNERS.get((finding_type, attack_id))
     if not fn:
         return _result("unsupported", "This test is not wired yet.")
+    opts = dict(probe or {})
+    opts["_level"] = max(1, min(5, int(level or 2)))  # sqlmap level, clamped 1-5
     try:
-        return fn(url, probe)
+        return fn(url, opts)
     except Exception as exc:  # a runner must never crash the request
         return _result("error", "The test could not run.", str(exc))

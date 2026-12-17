@@ -25,6 +25,18 @@
       <button id="analyze-btn" type="submit">Analyze</button>
     </form>
 
+    <div class="options">
+      <label for="sql-level">SQL test depth</label>
+      <select id="sql-level" aria-label="sqlmap level">
+        <option value="1">1 · fastest</option>
+        <option value="2" selected>2 · balanced</option>
+        <option value="3">3 · thorough</option>
+        <option value="4">4 · deep</option>
+        <option value="5">5 · exhaustive</option>
+      </select>
+      <span class="options-note">higher finds more, slower and noisier</span>
+    </div>
+
     <div id="progress" class="progress"><div class="progress-bar"></div></div>
     <p id="status" class="status" role="status"></p>
 
