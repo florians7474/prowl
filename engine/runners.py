@@ -64,6 +64,70 @@ def reflection_check(url):
     )
 
 
+# ---- reflected XSS probe ----
+
+def xss_param(url):
+    p = urlparse(url)
+    params = parse_qs(p.query)
+    if not params:
+        return _result("inconclusive", "This URL has no query parameters to test.")
+    token = "prowl" + uuid.uuid4().hex[:6]
+    payload = f'"><{token}>'
+    unencoded, encoded = [], []
+    for name in params:
+        probe = {k: v[:] for k, v in params.items()}
+        probe[name] = [payload]
+        test_url = urlunparse(p._replace(query=urlencode(probe, doseq=True)))
+        try:
+            r = requests.get(test_url, timeout=15, headers={"User-Agent": UA})
+        except requests.RequestException:
+            continue
+        if f"<{token}>" in r.text:
+            unencoded.append(name)
+        elif f"&lt;{token}&gt;" in r.text or token in r.text:
+            encoded.append(name)
+    if unencoded:
+        return _result(
+            "present",
+            f"A script-like payload injected into {', '.join(unencoded)} comes back in the page with its tags intact. "
+            "That is a strong sign of cross-site scripting: the input is not being escaped.",
+            f"Payload {payload} was reflected unencoded for: {', '.join(unencoded)}.",
+        )
+    if encoded:
+        return _result(
+            "not_present",
+            "The payload was reflected but safely encoded, so the page escapes its output here. XSS is unlikely through these parameters.",
+            f"Marker {token} appeared only in encoded form.",
+        )
+    return _result(
+        "not_present",
+        "The payload was not reflected, so reflected XSS through these parameters is unlikely here.",
+        f"Payload {payload} did not appear in any response.",
+    )
+
+
+# ---- login/admin exposure check ----
+
+def exposure_check(url):
+    try:
+        r = requests.get(url, timeout=15, headers={"User-Agent": UA}, allow_redirects=True)
+    except requests.RequestException as exc:
+        return _result("inconclusive", "Could not reach the endpoint.", str(exc))
+    code = r.status_code
+    if code < 400:
+        return _result(
+            "present",
+            f"The login/admin page is reachable from outside (HTTP {code}). It is a valid entry point for the "
+            "credential attacks below; the key defenses to check next are rate-limiting and multi-factor authentication.",
+            f"GET {url} -> {code}, final URL {r.url}",
+        )
+    return _result(
+        "not_present",
+        f"The endpoint is not openly reachable (HTTP {code}); it may be protected, restricted or moved.",
+        f"GET {url} -> {code}",
+    )
+
+
 # ---- SQL injection via sqlmap ----
 
 def sqli_param(url):
@@ -109,13 +173,19 @@ def _excerpt(text, limit=1400):
 
 RUNNERS = {
     ("query_param", "reflection_check"): reflection_check,
+    ("query_param", "xss_param"): xss_param,
     ("query_param", "sqli_param"): sqli_param,
+    ("admin_endpoint", "exposure_check"): exposure_check,
 }
 
 
 def runnable_now():
     """Which (finding_type, attack_id) steps can run given the installed tools."""
-    caps = [("query_param", "reflection_check")]  # pure Python, always available
+    caps = [
+        ("query_param", "reflection_check"),  # pure Python, always available
+        ("query_param", "xss_param"),
+        ("admin_endpoint", "exposure_check"),
+    ]
     if which("sqlmap"):
         caps.append(("query_param", "sqli_param"))
     return caps
