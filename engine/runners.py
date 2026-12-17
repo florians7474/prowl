@@ -33,6 +33,21 @@ def _result(verdict, summary, evidence="", **extra):
     return out
 
 
+def _redirected_away(resp, base_action):
+    """True only when the response landed on a different page than the form itself.
+
+    Compares netloc and path, ignoring the query string, so a GET form (whose
+    submitted values live in the URL) is not mistaken for a redirect: every GET
+    submission carries a different query, but the path stays the same unless the
+    server actually redirected somewhere else.
+    """
+    if resp is None:
+        return False
+    rp = urlparse(resp.url)
+    bp = urlparse(base_action or "")
+    return (rp.netloc, rp.path) != (bp.netloc, bp.path)
+
+
 # Plain-language guidance attached to a confirmed verdict: what the hole lets an
 # attacker do, and how to close it. Keyed by weakness kind, not by runner, so
 # several runners can share the same advice.
@@ -470,7 +485,7 @@ def default_credentials(url, probe=None):
         differ = (
             (base_has_fail and not FAIL_HINT.search(r.text))
             or abs(len(r.text) - base_len) > max(80, base_len * 0.25)
-            or r.url != base_r.url
+            or _redirected_away(r, base)
         )
         if differ:
             hits.append(f"{user}/{pw}")
@@ -544,7 +559,7 @@ def username_enumeration(url, probe=None):
             continue
         if ((fake_fail != bool(FAIL_HINT.search(r.text)))
                 or abs(len(r.text) - fake_len) > max(60, fake_len * 0.2)
-                or r.url != fake_r.url):
+                or _redirected_away(r, base)):
             differ.append(user)
 
     if differ:
@@ -626,7 +641,7 @@ def brute_force(url, probe=None):
             break
         if ((base_fail and not FAIL_HINT.search(r.text))
                 or abs(len(r.text) - base_len) > max(80, base_len * 0.25)
-                or r.url != base_r.url):
+                or _redirected_away(r, base)):
             cracked = pw
             break
 
