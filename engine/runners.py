@@ -95,6 +95,18 @@ GUIDANCE = {
             "use, and add rate-limiting plus multi-factor authentication on the login."
         ),
     },
+    "idor": {
+        "severity": "High",
+        "impact": (
+            "An attacker can read or change other users' records just by editing an id "
+            "in the URL, with no need to break in at all."
+        ),
+        "fix": (
+            "On every request, check that the signed-in user is allowed to see that "
+            "specific record, not just that they are signed in. Unguessable identifiers "
+            "help, but the real fix is the per-record access check."
+        ),
+    },
 }
 
 
@@ -305,6 +317,69 @@ def form_sqli(url, probe=None):
     )
 
 
+# ---- access control / IDOR check on a numeric query parameter ----
+
+NUM_RE = re.compile(r"^\d{1,12}$")
+DENY_RE = re.compile(r"forbidden|unauthori|access denied|not allowed|must log|"
+                     r"please log|sign in|permission|403|401", re.I)
+
+
+def idor_check(url, probe=None):
+    p = urlparse(url)
+    params = parse_qs(p.query)
+    numeric = {k: v[0] for k, v in params.items() if v and NUM_RE.match(v[0])}
+    if not numeric:
+        return _result("inconclusive", "This URL has no numeric identifier to tamper with.")
+
+    def fetch(q):
+        test_url = urlunparse(p._replace(query=urlencode(q, doseq=True)))
+        try:
+            return requests.get(test_url, timeout=15, headers={"User-Agent": UA}, allow_redirects=True)
+        except requests.RequestException:
+            return None
+
+    hits, detail = [], []
+    for name, val in numeric.items():
+        n = int(val)
+        base_r = fetch({k: v[:] for k, v in params.items()})
+        if base_r is None or base_r.status_code >= 400:
+            continue
+        base_len = len(base_r.text)
+        reached = []
+        for cand in (n - 1, n + 1, n + 2):
+            if cand < 0:
+                continue
+            q = {k: v[:] for k, v in params.items()}
+            q[name] = [str(cand)]
+            r = fetch(q)
+            if r is None:
+                continue
+            # Another record is reachable when the neighbour id returns a valid page
+            # (not an error, not a login wall) whose content differs from the baseline.
+            if (r.status_code < 400 and not DENY_RE.search(r.text) and len(r.text) > 50
+                    and abs(len(r.text) - base_len) > max(40, base_len * 0.1)):
+                reached.append(str(cand))
+        if reached:
+            hits.append(name)
+            detail.append(f"{name}: reached other records at {', '.join(reached)} (baseline {val})")
+
+    if hits:
+        return _result(
+            "present",
+            "Changing the identifier in " + ", ".join(hits) + " returned other, valid-looking records with no "
+            "access check in the way. That is the broken-access-control (IDOR) pattern: records are addressed by a "
+            "guessable id and not checked against who is asking.",
+            "\n".join(detail),
+            **GUIDANCE["idor"],
+        )
+    return _result(
+        "not_present",
+        "Changing the numeric identifier did not open other records here (the server denied, "
+        "redirected, or answered the same), so no obvious IDOR through these parameters.",
+        "Tested: " + ", ".join(f"{k}={v}" for k, v in numeric.items()),
+    )
+
+
 # ---- default / weak credential check on a login form ----
 
 USER_HINT = re.compile(r"user|login|email|name|uid|account", re.I)
@@ -412,6 +487,7 @@ RUNNERS = {
     ("form", "sqli_fields"): form_sqli,
     ("login_form", "sqli_auth_bypass"): form_sqli,
     ("login_form", "default_credentials"): default_credentials,
+    ("query_param", "idor_check"): idor_check,
 }
 
 
@@ -422,6 +498,7 @@ def runnable_now():
         ("query_param", "xss_param"),
         ("admin_endpoint", "exposure_check"),
         ("login_form", "default_credentials"),
+        ("query_param", "idor_check"),
     ]
     if which("sqlmap"):
         caps += [
