@@ -100,33 +100,32 @@ The `catalog` is deliberately its own thing: it is the editable knowledge base t
 The product is built from its own front door inward: first the full experience the
 user sees, then the real capability wired in behind each door.
 
-1. **v1 — the analysis shell (current).** Enter a URL, run Phase 1, and see the
-   complete map: the ten OWASP categories, each unfolding into the findings detected
-   on the target, each finding unfolding into its ordered attack checklist with noise
-   levels. The analysis is real (baseline detection in pure Python); the guided test
-   runners are stubbed (`status: planned`). This gives the whole interface, driven by
-   genuine findings, from day one.
-2. **v2 — real tools, autonomous (in progress).** Prowl ships as a self-contained
-   container with the real open source tools preinstalled, driven by the engine
-   through a single tool-executor layer (`engine/tools.py`). Each tool is detected at
-   runtime; when one is absent the engine falls back to its Python baseline, so Prowl
-   works with nothing installed and gets stronger as tools come online. First tool
-   wired: `webanalyze` (the Wappalyzer engine) for technology fingerprinting. Next:
-   Katana and Nuclei behind Phase 1, plus the known-vulnerability cross-reference by
-   detected version.
+1. **v1 — the analysis shell (done).** Enter a URL, run Phase 1, and see the complete
+   map: the ten OWASP categories, each unfolding into the findings detected on the
+   target, each finding unfolding into its ordered attack checklist with noise levels.
+   This gives the whole interface, driven by genuine findings, from day one.
+2. **v2 — real tools, autonomous (done).** Prowl ships as a self-contained container
+   with the real open source tools preinstalled, driven through a single tool-executor
+   layer (`engine/tools.py`). Each tool is detected at runtime; when one is absent the
+   engine falls back to its Python baseline. Wired behind Phase 1: `webanalyze` (the
+   Wappalyzer engine) for fingerprinting, Katana for crawling, and Nuclei for
+   detection, all kept strictly within the target's own domain. Still to add here: the
+   known-vulnerability cross-reference by detected version.
 3. **v3 — guided testing (in progress).** Phase 2: each checklist step can run for
-   real. A tool-executor layer (`engine/runners.py`) performs one attack against a
-   finding's entry point and returns a plain-language verdict (present / not_present /
-   inconclusive), surfaced inline under the step. First runners wired: a reflected-XSS
-   precondition check (pure Python, silent) and SQL injection via sqlmap. The UI asks
-   the engine which steps are runnable (`/api/capabilities`) and shows a live Test
-   button only for those; the rest stay `planned`. Next: more runners (XSS payload,
-   IDOR, default-credential checks) and the mitmproxy intercept-and-modify core for
-   manual request tampering.
-4. **Later.** Authenticated testing across the board, broader catalog coverage of all
-   ten OWASP categories, session history, scope/authorization gating, and reporting.
+   real. A runner layer (`engine/runners.py`) performs one attack against a finding's
+   entry point and returns a plain-language verdict (present / not_present /
+   inconclusive), surfaced inline under the step. Runners wired so far: reflected-XSS
+   precondition check, cross-site scripting payload probe, SQL injection via sqlmap,
+   and a login-exposure check. The UI asks the engine which steps are runnable
+   (`/api/capabilities`) and shows a live Test button only for those; the rest stay
+   `planned`. Next: access-control, default-credential and brute-force runners,
+   WordPress via WPScan, replaying each Nuclei finding, and the mitmproxy
+   intercept-and-modify core for manual request tampering.
+4. **Later.** Authenticated testing of the private area, broader catalog coverage of
+   all ten OWASP categories, session history, an authorization gate, and an exportable
+   report.
 
-### v1 implementation notes
+### Implementation notes
 
 - **Engine:** Python + FastAPI. Baseline analysis uses the standard library plus
   `requests`, so it runs with no external security tools installed; those tools are

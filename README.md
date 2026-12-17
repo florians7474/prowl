@@ -112,6 +112,8 @@ The logic behind the order is the thing Prowl is really teaching: least risky to
 
 Prowl does not reinvent the hard parts. In the spirit of assembling proven open source building blocks, it orchestrates mature, well-known tools behind a single simple interface, and adds the one thing none of them have: guidance. Each building block below maps to a phase of Prowl's workflow.
 
+The autonomous image ships a core toolset preinstalled: **webanalyze, httpx, Katana, Nuclei, ffuf, subfinder, dnsx and sqlmap**. The heavier tools (OWASP ZAP, WPScan, feroxbuster) are left out to keep the image lean and can be added when their specific coverage is wanted. Any tool that is present is used; anything absent falls back to the built-in baseline.
+
 ### Interception engine (the core, equivalent to Burp's Proxy and Repeater)
 
 - **[mitmproxy](https://github.com/mitmproxy/mitmproxy)** — a powerful, fully scriptable open source HTTP/HTTPS proxy. This is the heart: it sits in the middle, captures requests, and lets Prowl pause, modify, and replay them. The foundation every other feature sits on.
@@ -128,17 +130,17 @@ Prowl does not reinvent the hard parts. In the spirit of assembling proven open 
 ### Finding the doors (equivalent to Burp's Scanner, the part that is paid in Burp)
 
 - **[Nuclei](https://github.com/projectdiscovery/nuclei)** — a template-based scanner with a huge community library of checks, each tagged with severity and category. This is what lets Prowl surface "doors worth trying" and map them cleanly onto the OWASP Top 10, for free, where Burp charges.
-- **[OWASP ZAP](https://github.com/zaproxy/zaproxy)** — runnable as a headless daemon with a full API; used as an additional automated scanning backend.
+- **[OWASP ZAP](https://github.com/zaproxy/zaproxy)** (optional, not in the base image) — runnable as a headless daemon with a full API; an additional automated scanning backend.
 
 ### Guided attack modules (equivalent to Burp's Repeater and Intruder)
 
 - **[sqlmap](https://github.com/sqlmapproject/sqlmap)** — the reference engine for detecting and exploiting SQL injection, driven behind a guided step.
 - **[ffuf](https://github.com/ffuf/ffuf)** — fast fuzzer used for the "Intruder" style steps: directory and admin-panel discovery, and controlled brute force.
-- **[feroxbuster](https://github.com/epi052/feroxbuster)** — content and path discovery.
+- **[feroxbuster](https://github.com/epi052/feroxbuster)** (optional, not in the base image) — content and path discovery.
 
 ### Technology-specific modules
 
-- **[WPScan](https://github.com/wpscanteam/wpscan)** — dedicated WordPress scanner (plugins, themes, users) that fires when WordPress is detected.
+- **[WPScan](https://github.com/wpscanteam/wpscan)** (optional, not in the base image) — dedicated WordPress scanner (plugins, themes, users) that fires when WordPress is detected.
 
 ### Reconnaissance and DNS
 
@@ -154,15 +156,29 @@ Prowl does not reinvent the hard parts. In the spirit of assembling proven open 
 
 ---
 
-## Roadmap
+## Status
 
-**v1 — the request you can touch.** Intercept a single request, pause it, modify it live, and release it. The classic demonstration: change a price from 50 to 1 on its way to the server and watch what happens. It is the simplest thing to show, it lands instantly, and it is the exact core of the engine everything else builds on.
+Prowl ships as a self-contained container: the engine plus the open source tools it drives, deployable on any private Linux host (see [docs/DEPLOY.md](docs/DEPLOY.md)).
 
-**v2 — analyze and map.** Enter a URL, crawl and fingerprint the target, and present the findings organized by OWASP category with noise levels.
+**Phase 1 — analyze (working).** Enter a URL and get the full map: the ten OWASP categories, each unfolding into the entry points found on the target, each with its ordered attack checklist and noise level. Driven by real tools, technology fingerprinting with webanalyze (the Wappalyzer engine), crawling with Katana, and detection with Nuclei, all kept strictly within the target's own domain. A pure-Python baseline runs when a tool is absent, so Prowl works with nothing installed and grows stronger as tools come online.
 
-**v3 — guided testing.** The ordered, per-target attack checklists with one-click testing and plain-language explanations of every result.
+**Phase 2 — test (underway).** Each checklist step can run for real: click **Test** and Prowl performs that one attack against the specific entry point, then returns a plain-language verdict with evidence. Live so far: a reflected-XSS precondition check, a cross-site scripting payload probe, SQL injection via sqlmap, and a login-exposure check. The interface shows a live Test button only for steps the engine can actually run; the rest stay marked as planned.
 
-**Later.** Technology-specific module expansion, reporting, and a broader catalogue of guided attacks across all ten OWASP categories.
+**Next.** More guided runners (access control, default credentials, brute force, WordPress via WPScan, replaying each Nuclei finding), the mitmproxy intercept-and-modify core for manual request tampering, authenticated testing of the private area, an exportable session report, and an authorization gate.
+
+---
+
+## Running Prowl
+
+Prowl is self-contained. On any private Linux host with Docker:
+
+```bash
+git clone https://github.com/florians7474/prowl.git
+cd prowl
+docker compose up -d --build
+```
+
+Then open `http://<host>:8787` from the same private network. Keep the host off the public internet. Full deployment notes, including routing outbound traffic through a VPN, are in [docs/DEPLOY.md](docs/DEPLOY.md).
 
 ---
 
