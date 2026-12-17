@@ -265,6 +265,7 @@ body {
 .test-result.present { border-left-color: var(--noisy); background: #fdf0f0; }
 .test-result.not_present { border-left-color: var(--silent); background: #f0faf2; }
 .test-result.inconclusive { border-left-color: var(--moderate); background: #fdf8ec; }
+.test-result.info { border-left-color: #6b7a99; background: #f3f5fa; }
 .test-result.error, .test-result.unsupported { border-left-color: var(--muted); }
 .tr-verdict {
   display: inline-block;
@@ -277,6 +278,7 @@ body {
 .test-result.present .tr-verdict { color: var(--noisy); }
 .test-result.not_present .tr-verdict { color: var(--silent); }
 .test-result.inconclusive .tr-verdict { color: var(--moderate); }
+.test-result.info .tr-verdict { color: #4a5a7a; }
 .test-result.error .tr-verdict, .test-result.unsupported .tr-verdict { color: var(--muted); }
 .tr-head { display: flex; align-items: center; gap: 8px; margin-bottom: 5px; }
 .tr-head .tr-verdict { margin-bottom: 0; }

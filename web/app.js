@@ -204,6 +204,7 @@ const VERDICTS = {
   present: "Confirmed",
   not_present: "Not found",
   inconclusive: "Inconclusive",
+  info: "Mapped",
   unsupported: "Not wired",
   error: "Error",
 };

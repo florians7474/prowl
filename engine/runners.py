@@ -551,6 +551,37 @@ def username_enumeration(url, probe=None):
     )
 
 
+# ---- field mapping on a form (pure observation) ----
+
+def field_mapping(url, probe=None):
+    probe = probe or {}
+    fields = probe.get("fields") or []
+    if not fields:
+        return _result("inconclusive", "No fields were captured for this form.")
+    method = (probe.get("method") or "get").upper()
+    action = probe.get("action") or probe.get("page")
+
+    inputs = [f for f in fields if not SUBMIT_HINT.search(f) and f.lower() != "page"]
+    routers = [f for f in fields if f.lower() == "page"]
+    buttons = [f for f in fields if SUBMIT_HINT.search(f)]
+
+    lines = [f"Method: {method}"]
+    if action:
+        lines.append(f"Action: {action}")
+    lines.append("Input fields worth testing: " + (", ".join(inputs) if inputs else "none"))
+    if routers:
+        lines.append("Routing field (kept in place, not injected): " + ", ".join(routers))
+    if buttons:
+        lines.append("Submit control: " + ", ".join(buttons))
+
+    summary = (
+        f"This form submits by {method} with {len(inputs)} input field(s) worth testing"
+        + (f": {', '.join(inputs)}." if inputs else ".")
+        + " The injection and XSS steps target these fields."
+    )
+    return _result("info", summary, "\n".join(lines))
+
+
 # ---- cross-site scripting on a form's fields ----
 
 def form_xss(url, probe=None):
@@ -634,6 +665,7 @@ RUNNERS = {
     ("login_form", "default_credentials"): default_credentials,
     ("query_param", "idor_check"): idor_check,
     ("form", "xss_fields"): form_xss,
+    ("form", "field_mapping"): field_mapping,
     ("login_form", "username_enumeration"): username_enumeration,
 }
 
@@ -647,6 +679,7 @@ def runnable_now():
         ("login_form", "default_credentials"),
         ("query_param", "idor_check"),
         ("form", "xss_fields"),
+        ("form", "field_mapping"),
         ("login_form", "username_enumeration"),
     ]
     if which("sqlmap"):
