@@ -611,6 +611,9 @@ def brute_force(url, probe=None):
         return _result("inconclusive", "Could not reach the login form.")
     base_len = len(base_r.text)
     base_fail = bool(FAIL_HINT.search(base_r.text))
+    # Lockout wording already in the baseline page is just static content (security
+    # hints, help text), not a real lockout, so it must not count as throttling.
+    base_lockout = bool(LOCKOUT_HINT.search(base_r.text))
 
     attempts, cracked, throttled = 0, None, False
     for pw in BRUTE_PASSWORDS:
@@ -618,7 +621,7 @@ def brute_force(url, probe=None):
         attempts += 1
         if r is None:
             continue
-        if r.status_code == 429 or LOCKOUT_HINT.search(r.text):
+        if r.status_code == 429 or (LOCKOUT_HINT.search(r.text) and not base_lockout):
             throttled = True
             break
         if ((base_fail and not FAIL_HINT.search(r.text))
