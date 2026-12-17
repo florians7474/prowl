@@ -504,6 +504,10 @@ def _add_katana_findings(findings, endpoints, base_domain):
         p = urlparse(u)
         if p.query and params_added < 15 and not STATIC_EXT.search(p.path):
             meaningful = _meaningful_params(parse_qs(p.query))
+            names = {k.lower() for k in meaningful}
+            # Apache mod_autoindex directory-sort links (?C=S;O=A) are not app params.
+            if names and names <= {"c", "o", "n", "m", "s", "d"}:
+                meaningful = []
             # Dedupe by endpoint + real parameter names, not by full URL, so the same
             # page tracked under many campaigns collapses to one finding.
             key = (p.path, tuple(sorted(k.lower() for k in meaningful)))
