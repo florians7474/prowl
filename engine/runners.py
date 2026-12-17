@@ -107,6 +107,17 @@ GUIDANCE = {
             "help, but the real fix is the per-record access check."
         ),
     },
+    "user_enum": {
+        "severity": "Low",
+        "impact": (
+            "An attacker can confirm which usernames are valid, then aim password "
+            "guessing only at real accounts instead of wasting tries on dead ones."
+        ),
+        "fix": (
+            "Return the same message and the same timing whether or not the username "
+            "exists (a single 'invalid username or password'), and add rate-limiting."
+        ),
+    },
 }
 
 
@@ -469,6 +480,77 @@ def default_credentials(url, probe=None):
     )
 
 
+# ---- username enumeration on a login form ----
+
+def username_enumeration(url, probe=None):
+    probe = probe or {}
+    action = probe.get("action") or probe.get("page")
+    if not action or not str(action).startswith("http"):
+        return _result("error", "No action URL for this form.")
+    method = (probe.get("method") or "get").lower()
+    fields = probe.get("fields") or []
+
+    pa = urlparse(action)
+    base = urlunparse(pa._replace(query=""))
+    base_data = {k: (v[0] if v else "1") for k, v in parse_qs(pa.query).items()}
+    for f in fields:
+        base_data.setdefault(f, "1")
+
+    user_field = next((f for f in fields if USER_HINT.search(f) and not PASS_HINT.search(f)), None)
+    pass_field = next((f for f in fields if PASS_HINT.search(f)), None)
+    if not user_field:
+        return _result("inconclusive", "Could not pick out the username field on this form.")
+
+    wrong_pw = uuid.uuid4().hex[:12]
+
+    def submit(user):
+        data = dict(base_data)
+        data[user_field] = user
+        if pass_field:
+            data[pass_field] = wrong_pw
+        try:
+            if method == "post":
+                return requests.post(base, data=data, timeout=15,
+                                     headers={"User-Agent": UA}, allow_redirects=True)
+            return requests.get(base, params=data, timeout=15,
+                                headers={"User-Agent": UA}, allow_redirects=True)
+        except requests.RequestException:
+            return None
+
+    # Baseline: a username that almost certainly does not exist. The password is wrong
+    # for every attempt, so any difference in the answer is down to the username alone.
+    fake_r = submit("prowl_nouser_" + uuid.uuid4().hex[:8])
+    if fake_r is None:
+        return _result("inconclusive", "Could not reach the login form.")
+    fake_len = len(fake_r.text)
+    fake_fail = bool(FAIL_HINT.search(fake_r.text))
+
+    candidates = ["admin", "administrator", "root", "user", "test", "guest"]
+    differ = []
+    for user in candidates:
+        r = submit(user)
+        if r is None:
+            continue
+        if ((fake_fail != bool(FAIL_HINT.search(r.text)))
+                or abs(len(r.text) - fake_len) > max(60, fake_len * 0.2)
+                or r.url != fake_r.url):
+            differ.append(user)
+
+    if differ:
+        return _result(
+            "present",
+            "The login answers differently for " + ", ".join(differ) + " than for a made-up username, so it reveals "
+            "which accounts exist. An attacker can build a list of valid usernames before even trying passwords.",
+            "Usernames that produced a different response: " + ", ".join(differ),
+            **GUIDANCE["user_enum"],
+        )
+    return _result(
+        "not_present",
+        "The login answered the same for real-looking and made-up usernames, so it does not appear to leak which accounts exist.",
+        "Tested: " + ", ".join(candidates),
+    )
+
+
 # ---- cross-site scripting on a form's fields ----
 
 def form_xss(url, probe=None):
@@ -552,6 +634,7 @@ RUNNERS = {
     ("login_form", "default_credentials"): default_credentials,
     ("query_param", "idor_check"): idor_check,
     ("form", "xss_fields"): form_xss,
+    ("login_form", "username_enumeration"): username_enumeration,
 }
 
 
@@ -564,6 +647,7 @@ def runnable_now():
         ("login_form", "default_credentials"),
         ("query_param", "idor_check"),
         ("form", "xss_fields"),
+        ("login_form", "username_enumeration"),
     ]
     if which("sqlmap"):
         caps += [
