@@ -80,10 +80,13 @@ Two product rules are baked into this model:
 | Crawl / map entry points | Spider | Katana (+ httpx for probing) |
 | Technology fingerprinting | (manual) | Wappalyzer core / WhatWeb |
 | Find the doors (automated checks) | Scanner (paid) | Nuclei (+ OWASP ZAP headless API) |
+| Server misconfiguration scan | (manual) | Nikto |
 | SQL injection testing | Repeater/Intruder, manual | sqlmap |
-| Fuzzing, path & admin discovery, brute force | Intruder | ffuf (+ feroxbuster) |
+| Fuzzing, path & admin discovery | Intruder | ffuf (+ feroxbuster) |
+| Credential brute force on logins | Intruder | Hydra |
 | WordPress-specific checks | (plugin) | WPScan |
-| Recon / DNS | (manual) | subfinder, dnsx |
+| Exploitation of a confirmed finding | (paid, manual) | Metasploit (bundled, via local RPC) |
+| Recon / DNS | (manual) | subfinder, amass, dnsx |
 | Known-vuln cross-reference | (manual) | public CVE / advisory data by software version |
 | Guided UI + orchestration | — | the part unique to Prowl |
 
@@ -92,6 +95,40 @@ The security capability comes from these proven tools. Prowl's own value is the 
 ## Authenticated testing
 
 Many of the most interesting attacks live behind a login. The engine must be able to authenticate as a user-supplied account and carry that session through Phase 1 and Phase 2, so the private part of an application can be mapped and tested, not just the public shell. Session handling runs through the mitmproxy layer so authenticated requests flow through the same intercept/replay machinery as everything else.
+
+## The exploitation brick (Pounce)
+
+The loudest end of a checklist is actual exploitation: taking a confirmed finding and
+turning it into a shell or proof of real impact. Prowl exposes this as an optional brick
+called **Pounce**, the last and noisiest step a finding can offer. It is deliberately
+off unless the operator turns it on.
+
+Metasploit provides the exploitation capability and is installed directly inside the Prowl
+image, so the whole brick ships in the one container with nothing else to run:
+
+- **Bundled in the image.** The Rapid7 omnibus installer pulls the framework at build time.
+  Prowl stays a single container: one build, one command, exploitation included.
+- **msfrpcd on localhost.** The container starts `msfrpcd` bound to `127.0.0.1` alongside the
+  engine. It listens only inside the container and is never published to the LAN.
+- **The engine is a local RPC client.** The engine talks to `msfrpcd` over the msgpack RPC
+  protocol on localhost, drives the chosen module, and reports the result inline under the
+  checklist step.
+- **A local correlation index.** A small, versioned index in the catalog maps a finding to
+  the Metasploit module that exploits it, keyed both by CVE (Nuclei surfaces clean CVEs) and
+  by detected technology (for example a WordPress plugin version to its module). This is the
+  knowledge layer; it ships with the repo and grows like the rest of the catalog.
+
+Two rules bound Pounce, matching the rest of the product:
+
+- **Explicit confirmation before launch.** A module is proposed with its options shown; it
+  runs only after the operator confirms. Nothing fires automatically from a scan.
+- **Noise level: loud.** Pounce always carries the loudest indicator, and it sits last in a
+  finding's ordered checklist, after every quieter check has had its turn.
+
+The engine reads its Metasploit connection from the environment (`MSF_RPC_HOST`,
+`MSF_RPC_PORT`, `MSF_RPC_PASS`). When no password is set the brick stays dormant and the
+checklist simply does not offer the exploitation step, so a default install keeps behaving
+exactly as before.
 
 ## Suggested repository layout
 
@@ -152,7 +189,13 @@ user sees, then the real capability wired in behind each door.
    and the engine's verdicts switch between English and French. English stays canonical;
    the French overlay lives in `web/i18n.js`, findings carry a French title/description,
    and `/api/test` takes a `lang` so runners answer in the chosen language.
-6. **Later.** Exportable session report, authenticated testing of the private area, an
+6. **v6 — the exploitation brick (Pounce) (planned).** The loudest, last step of a
+   checklist: take a confirmed finding and exploit it through Metasploit. The framework is
+   bundled in the image and `msfrpcd` runs on localhost; a local, versioned correlation
+   index maps a finding to its module (by CVE and by detected technology), the engine drives
+   the module as an RPC client, and every launch needs explicit confirmation. Dormant unless
+   `MSF_RPC_PASS` is set.
+7. **Later.** Exportable session report, authenticated testing of the private area, an
    authorization gate before active tests, live interception (mitmproxy), the
    known-vulnerability cross-reference by detected version, and broader catalog coverage
    of all ten OWASP categories.
