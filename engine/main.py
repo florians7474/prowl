@@ -90,12 +90,14 @@ class TestRequest(BaseModel):
     probe: dict | None = None
     level: int = 2
     lang: str = "en"
+    auth: dict | None = None
 
 
 @app.post("/api/test")
 def api_test(req: TestRequest):
     """Run one guided attack step against a specific entry point."""
-    return run_test(req.finding_type, req.attack_id, (req.url or "").strip(), req.probe, req.level, req.lang)
+    return run_test(req.finding_type, req.attack_id, (req.url or "").strip(),
+                    req.probe, req.level, req.lang, req.auth)
 
 
 class RepeatRequest(BaseModel):

@@ -42,6 +42,20 @@
       <span class="options-note" data-i18n="options_note">higher finds more but is slower, noisier and more aggressive</span>
     </div>
 
+    <div class="auth-bar">
+      <button id="auth-toggle" type="button" class="auth-toggle" aria-expanded="false">
+        <span data-i18n="auth_title">Authenticated session</span>
+        <span id="auth-state" class="auth-state off" data-i18n="auth_off">off</span>
+      </button>
+      <div id="auth-panel" class="auth-panel" hidden>
+        <label class="auth-label" for="auth-cookie" data-i18n="auth_cookie_label">Cookie header</label>
+        <input id="auth-cookie" type="text" spellcheck="false" autocomplete="off"
+               placeholder="PHPSESSID=abcd1234; other=value" data-i18n-ph="auth_cookie_ph"
+               aria-label="Session cookie" />
+        <p class="auth-help" data-i18n="auth_help">Paste the Cookie header from a logged-in browser session (DevTools, Network tab). Prowl sends it with every test so it can reach pages behind the login. It stays in this browser.</p>
+      </div>
+    </div>
+
     <div id="progress" class="progress"><div class="progress-bar"></div></div>
     <p id="status" class="status" role="status"></p>
 

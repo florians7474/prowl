@@ -16,6 +16,7 @@ Verdicts:
 
 from __future__ import annotations
 
+import contextvars
 import re
 import shlex
 import uuid
@@ -26,6 +27,39 @@ import requests
 from tools import which, _run, nuclei_replay
 
 UA = "Prowl/0.1 (+security-testing)"
+
+# Authenticated testing: an optional auth context (cookie + extra headers) set
+# for the duration of one test, so every request a runner makes can reach pages
+# that sit behind a login. Carried in a contextvar so individual runners don't
+# each have to thread it through.
+_AUTH = contextvars.ContextVar("prowl_auth", default={})
+
+
+def _hdrs(extra=None):
+    """Base request headers, plus the session cookie and any extra headers the
+    user supplied for authenticated testing."""
+    h = {"User-Agent": UA}
+    auth = _AUTH.get() or {}
+    cookie = auth.get("cookie")
+    if cookie:
+        h["Cookie"] = cookie
+    for k, v in (auth.get("headers") or {}).items():
+        if k and v and k.lower() != "cookie":
+            h[k] = v
+    if extra:
+        h.update(extra)
+    return h
+
+
+def _auth_cookie():
+    """The raw Cookie value for tools that take it on the command line (sqlmap)."""
+    return (_AUTH.get() or {}).get("cookie") or ""
+
+
+def _sqlmap_auth():
+    """sqlmap flags carrying the session cookie, when authenticated testing is on."""
+    c = _auth_cookie()
+    return [f"--cookie={c}"] if c else []
 
 
 def _repro(parts):
@@ -225,7 +259,7 @@ def reflection_check(url, probe=None):
         probe[name] = [marker]
         test_url = urlunparse(p._replace(query=urlencode(probe, doseq=True)))
         try:
-            r = requests.get(test_url, timeout=15, headers={"User-Agent": UA})
+            r = requests.get(test_url, timeout=15, headers=_hdrs())
         except requests.RequestException:
             continue
         if marker in r.text:
@@ -276,7 +310,7 @@ def xss_param(url, probe=None):
         probe[name] = [payload]
         test_url = urlunparse(p._replace(query=urlencode(probe, doseq=True)))
         try:
-            r = requests.get(test_url, timeout=15, headers={"User-Agent": UA})
+            r = requests.get(test_url, timeout=15, headers=_hdrs())
         except requests.RequestException:
             continue
         if f"<{token}>" in r.text:
@@ -327,7 +361,7 @@ def xss_param(url, probe=None):
 def exposure_check(url, probe=None):
     lang = (probe or {}).get("_lang", "en")
     try:
-        r = requests.get(url, timeout=15, headers={"User-Agent": UA}, allow_redirects=True)
+        r = requests.get(url, timeout=15, headers=_hdrs(), allow_redirects=True)
     except requests.RequestException as exc:
         return _result("inconclusive", L(lang, "Could not reach the endpoint.",
                                          "Impossible de joindre le point d'entrée."), str(exc))
@@ -364,7 +398,7 @@ def sqli_param(url, probe=None):
     code, out, err = _run(
         ["sqlmap", "-u", url, "--batch", f"--level={level}", f"--risk={_risk(level)}", "--smart",
          "--technique=BEU", "--disable-coloring", "--flush-session",
-         "--timeout=10", "--retries=1"],
+         "--timeout=10", "--retries=1"] + _sqlmap_auth(),
         timeout=240,
     )
     text = (out or "") + "\n" + (err or "")
@@ -450,7 +484,7 @@ def form_sqli(url, probe=None):
 
     cmd = ["sqlmap", "--batch", f"--level={level}", f"--risk={_risk(level)}", "--technique=BEU",
            "--disable-coloring", "--flush-session", "--timeout=10", "--retries=1",
-           "-p", ",".join(testable)]
+           "-p", ",".join(testable)] + _sqlmap_auth()
     repro_parts = ["sqlmap", "-p", ",".join(testable), f"--level={level}", f"--risk={_risk(level)}",
                    "--technique=BEU", "--batch"]
     if method == "post":
@@ -520,7 +554,7 @@ def idor_check(url, probe=None):
     def fetch(q):
         test_url = urlunparse(p._replace(query=urlencode(q, doseq=True)))
         try:
-            return requests.get(test_url, timeout=15, headers={"User-Agent": UA}, allow_redirects=True)
+            return requests.get(test_url, timeout=15, headers=_hdrs(), allow_redirects=True)
         except requests.RequestException:
             return None
 
@@ -620,9 +654,9 @@ def default_credentials(url, probe=None):
         try:
             if method == "post":
                 return requests.post(base, data=data, timeout=15,
-                                     headers={"User-Agent": UA}, allow_redirects=True)
+                                     headers=_hdrs(), allow_redirects=True)
             return requests.get(base, params=data, timeout=15,
-                                headers={"User-Agent": UA}, allow_redirects=True)
+                                headers=_hdrs(), allow_redirects=True)
         except requests.RequestException:
             return None
 
@@ -706,9 +740,9 @@ def username_enumeration(url, probe=None):
         try:
             if method == "post":
                 return requests.post(base, data=data, timeout=15,
-                                     headers={"User-Agent": UA}, allow_redirects=True)
+                                     headers=_hdrs(), allow_redirects=True)
             return requests.get(base, params=data, timeout=15,
-                                headers={"User-Agent": UA}, allow_redirects=True)
+                                headers=_hdrs(), allow_redirects=True)
         except requests.RequestException:
             return None
 
@@ -793,9 +827,9 @@ def brute_force(url, probe=None):
         try:
             if method == "post":
                 return requests.post(base, data=data, timeout=15,
-                                     headers={"User-Agent": UA}, allow_redirects=True)
+                                     headers=_hdrs(), allow_redirects=True)
             return requests.get(base, params=data, timeout=15,
-                                headers={"User-Agent": UA}, allow_redirects=True)
+                                headers=_hdrs(), allow_redirects=True)
         except requests.RequestException:
             return None
 
@@ -931,9 +965,9 @@ def form_xss(url, probe=None):
         data[name] = payload
         try:
             if method == "post":
-                r = requests.post(base, data=data, timeout=15, headers={"User-Agent": UA})
+                r = requests.post(base, data=data, timeout=15, headers=_hdrs())
             else:
-                r = requests.get(base, params=data, timeout=15, headers={"User-Agent": UA})
+                r = requests.get(base, params=data, timeout=15, headers=_hdrs())
         except requests.RequestException:
             continue
         if f"<{token}>" in r.text:
@@ -1046,7 +1080,7 @@ def sqli_prove(url, probe=None):
     else:
         target += ["-u", url]
 
-    cmd = ["sqlmap"] + base_flags + target + PROVE_FLAGS
+    cmd = ["sqlmap"] + base_flags + target + PROVE_FLAGS + _sqlmap_auth()
     # A clean version the user can paste, without Prowl's internal noise flags.
     repro = _repro(["sqlmap"] + target + [f"--level={level}", f"--risk={_risk(level)}",
                    "--technique=BEU", "--batch"] + PROVE_FLAGS)
@@ -1135,7 +1169,7 @@ def nuclei_replay_runner(url, probe=None):
         return _result("inconclusive", L(lang, "This detection has no template id to replay.",
                                          "Cette détection n'a pas d'identifiant de template à rejouer."))
 
-    matches = nuclei_replay(template_id, target)
+    matches = nuclei_replay(template_id, target, cookie=_auth_cookie())
     repro = _repro(["nuclei", "-id", template_id, "-u", target])
     explain = L(lang,
                 "This re-runs the single nuclei template that flagged this finding, against the same "
@@ -1234,7 +1268,7 @@ def runnable_now():
     return caps
 
 
-def run_test(finding_type, attack_id, url, probe=None, level=2, lang="en"):
+def run_test(finding_type, attack_id, url, probe=None, level=2, lang="en", auth=None):
     lang = "fr" if lang == "fr" else "en"
     fn = RUNNERS.get((finding_type, attack_id))
     if not fn:
@@ -1243,7 +1277,22 @@ def run_test(finding_type, attack_id, url, probe=None, level=2, lang="en"):
     opts = dict(probe or {})
     opts["_level"] = max(1, min(5, int(level or 2)))  # sqlmap level, clamped 1-5
     opts["_lang"] = lang
+    token = _AUTH.set(_normalize_auth(auth))
     try:
         return fn(url, opts)
     except Exception as exc:  # a runner must never crash the request
         return _result("error", L(lang, "The test could not run.", "Le test n'a pas pu s'exécuter."), str(exc))
+    finally:
+        _AUTH.reset(token)
+
+
+def _normalize_auth(auth):
+    """Clean the auth payload coming from the UI into {cookie, headers}."""
+    if not auth or not isinstance(auth, dict):
+        return {}
+    cookie = (auth.get("cookie") or "").strip()
+    headers = {}
+    for k, v in (auth.get("headers") or {}).items():
+        if k and v:
+            headers[str(k).strip()] = str(v).strip()
+    return {"cookie": cookie, "headers": headers}

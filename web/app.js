@@ -13,6 +13,19 @@ const progressEl = document.getElementById("progress");
 const I18N = window.PROWL_I18N || { en: { ui: {} }, fr: { ui: {} } };
 let LANG = (() => { try { return localStorage.getItem("prowl_lang") || "en"; } catch (e) { return "en"; } })();
 
+// Authenticated testing: the session cookie the user pasted, sent with each test
+// so runners can reach pages behind a login. Stored locally, never leaves the browser
+// except on the test requests the user triggers.
+function getAuth() {
+  try {
+    const cookie = (localStorage.getItem("prowl_auth_cookie") || "").trim();
+    return cookie ? { cookie } : null;
+  } catch (e) { return null; }
+}
+function saveAuthCookie(v) {
+  try { localStorage.setItem("prowl_auth_cookie", (v || "").trim()); } catch (e) {}
+}
+
 function t(key, ...args) {
   const cur = I18N[LANG] && I18N[LANG].ui ? I18N[LANG].ui[key] : undefined;
   const en = I18N.en && I18N.en.ui ? I18N.en.ui[key] : undefined;
@@ -50,6 +63,7 @@ function setLang(lang) {
   renderTiles();
   renderDetail();
   if (lastData) renderSummary(lastData);
+  if (window.__refreshAuthState) window.__refreshAuthState();
 }
 
 function scanPhases() {
@@ -292,6 +306,7 @@ async function runTest(btn, main, ftype, a, url, probe) {
         probe: probe || null,
         level: parseInt((document.getElementById("sql-level") || {}).value || "2", 10),
         lang: LANG,
+        auth: getAuth(),
       }),
     });
     data = await res.json();
@@ -703,6 +718,37 @@ document.querySelectorAll(".lang-btn").forEach((b) => {
 });
 updateLangButtons();
 applyStaticI18n();
+
+// Authenticated session panel: restore the stored cookie, reflect on/off state,
+// and persist edits as the user types.
+(function initAuthPanel() {
+  const toggle = document.getElementById("auth-toggle");
+  const panel = document.getElementById("auth-panel");
+  const input = document.getElementById("auth-cookie");
+  const state = document.getElementById("auth-state");
+  if (!toggle || !panel || !input || !state) return;
+
+  function refreshState() {
+    const on = !!(input.value || "").trim();
+    state.classList.toggle("on", on);
+    state.classList.toggle("off", !on);
+    state.textContent = t(on ? "auth_on" : "auth_off");
+  }
+
+  try { input.value = localStorage.getItem("prowl_auth_cookie") || ""; } catch (e) {}
+  window.__refreshAuthState = refreshState;
+  refreshState();
+
+  toggle.addEventListener("click", () => {
+    const show = panel.hasAttribute("hidden");
+    if (show) panel.removeAttribute("hidden"); else panel.setAttribute("hidden", "");
+    toggle.setAttribute("aria-expanded", show ? "true" : "false");
+  });
+  input.addEventListener("input", () => {
+    saveAuthCookie(input.value);
+    refreshState();
+  });
+})();
 
 loadCatalog();
 loadCapabilities();

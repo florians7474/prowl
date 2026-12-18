@@ -218,17 +218,18 @@ def _parse_nuclei_jsonl(out, fallback_target):
     return res
 
 
-def nuclei_replay(template_id, target, timeout=120):
+def nuclei_replay(template_id, target, timeout=120, cookie=""):
     """Re-run a single nuclei template against one target, to confirm a Phase 1
     detection on demand. Returns parsed matches (possibly empty), or None if nuclei
-    is absent or the inputs are missing."""
+    is absent or the inputs are missing. An optional session cookie lets the replay
+    reach a target that sits behind a login."""
     if not which("nuclei") or not template_id or not target:
         return None
-    _code, out, _err = _run(
-        ["nuclei", "-id", template_id, "-u", target, "-jsonl", "-silent",
-         "-timeout", "6", "-retries", "1", "-no-interactsh"],
-        timeout=timeout,
-    )
+    cmd = ["nuclei", "-id", template_id, "-u", target, "-jsonl", "-silent",
+           "-timeout", "6", "-retries", "1", "-no-interactsh"]
+    if cookie:
+        cmd += ["-H", f"Cookie: {cookie}"]
+    _code, out, _err = _run(cmd, timeout=timeout)
     return _parse_nuclei_jsonl(out, target)
 
 
