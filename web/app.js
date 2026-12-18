@@ -162,6 +162,18 @@ function buildFinding(f) {
   body.appendChild(el("div", "finding-desc", f.description));
   if (f.evidence) body.appendChild(el("div", "finding-ev", f.evidence));
 
+  // Repeater: only for findings that map to a real HTTP request.
+  const req0 = requestFromFinding(f);
+  if (req0) {
+    const rpBtn = el("button", "repeater-open", "Send to Repeater");
+    rpBtn.type = "button";
+    rpBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      openRepeater(req0);
+    });
+    body.appendChild(rpBtn);
+  }
+
   if (f.attacks && f.attacks.length) {
     body.appendChild(el("div", "steps-label", "What a pentester tries, in order"));
     f.attacks.forEach((a, i) => body.appendChild(buildStep(a, i + 1, f.type, f.entry_point, f.probe)));
@@ -282,6 +294,102 @@ function renderTestResult(data) {
   }
   return box;
 }
+
+// ---- Repeater ----
+
+// Build an editable HTTP request from a finding, or null if it has no HTTP entry.
+function requestFromFinding(f) {
+  const probe = f.probe || {};
+  const headers = "User-Agent: Prowl/0.1";
+
+  if (probe.action && Array.isArray(probe.fields) && probe.fields.length) {
+    const method = (probe.method || "get").toUpperCase();
+    const qi = probe.action.indexOf("?");
+    const base = qi >= 0 ? probe.action.slice(0, qi) : probe.action;
+    const urlParams = new URLSearchParams(qi >= 0 ? probe.action.slice(qi + 1) : "");
+    const formParams = new URLSearchParams();
+    probe.fields.forEach((fn) => {
+      if (urlParams.has(fn)) return; // a URL-side param (router like page) stays in the URL
+      formParams.append(fn, "1");
+    });
+    if (method === "GET") {
+      probe.fields.forEach((fn) => { if (!urlParams.has(fn)) urlParams.append(fn, "1"); });
+      const qs = urlParams.toString();
+      return { method, url: qs ? base + "?" + qs : base, body: "", headers };
+    }
+    const qs = urlParams.toString();
+    return { method, url: qs ? base + "?" + qs : base, body: formParams.toString(), headers };
+  }
+
+  if (/^https?:/.test(f.entry_point || "")) {
+    return { method: "GET", url: f.entry_point, body: "", headers };
+  }
+  return null;
+}
+
+function openRepeater(req) {
+  document.getElementById("rp-method").value = req.method || "GET";
+  document.getElementById("rp-url").value = req.url || "";
+  document.getElementById("rp-headers").value = req.headers || "";
+  document.getElementById("rp-body").value = req.body || "";
+  document.getElementById("rp-status").textContent = "";
+  document.getElementById("rp-status").className = "rp-status";
+  document.getElementById("rp-out").textContent = "";
+  document.getElementById("repeater").classList.remove("hidden");
+}
+
+function closeRepeater() {
+  document.getElementById("repeater").classList.add("hidden");
+}
+
+async function sendRepeater() {
+  const btn = document.getElementById("rp-send");
+  const statusEl2 = document.getElementById("rp-status");
+  const out = document.getElementById("rp-out");
+  btn.disabled = true;
+  btn.textContent = "Sending…";
+  statusEl2.textContent = "";
+  statusEl2.className = "rp-status";
+  out.textContent = "";
+  try {
+    const res = await fetch("/api/repeat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        method: document.getElementById("rp-method").value,
+        url: document.getElementById("rp-url").value.trim(),
+        headers: document.getElementById("rp-headers").value,
+        body: document.getElementById("rp-body").value,
+      }),
+    });
+    const data = await res.json();
+    if (!data.ok) {
+      statusEl2.textContent = data.error || "Request failed.";
+      statusEl2.classList.add("err");
+      return;
+    }
+    const cls = data.status >= 500 ? "s5" : data.status >= 400 ? "s4" : data.status >= 300 ? "s3" : "s2";
+    statusEl2.classList.add(cls);
+    statusEl2.textContent = `${data.status} ${data.reason} · ${data.size} bytes · ${data.elapsed_ms} ms`;
+    const hdrs = Object.entries(data.headers || {}).map(([k, v]) => `${k}: ${v}`).join("\n");
+    out.textContent = hdrs + "\n\n" + (data.body || "") + (data.truncated ? "\n\n[response truncated]" : "");
+  } catch (err) {
+    statusEl2.textContent = "Could not reach the engine: " + err.message;
+    statusEl2.classList.add("err");
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Send";
+  }
+}
+
+document.getElementById("rp-close").addEventListener("click", closeRepeater);
+document.getElementById("rp-send").addEventListener("click", sendRepeater);
+document.getElementById("repeater").addEventListener("click", (e) => {
+  if (e.target.id === "repeater") closeRepeater(); // click the backdrop to close
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") closeRepeater();
+});
 
 function renderSummary(data) {
   summaryEl.classList.remove("hidden");

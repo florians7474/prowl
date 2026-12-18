@@ -20,6 +20,7 @@ import os
 from analyzer import analyze, OWASP
 from tools import available as tools_available, TOOL_BINARIES
 from runners import run_test, runnable_now
+from repeater import send_request
 
 ROOT = Path(__file__).resolve().parent.parent
 WEB_DIR = ROOT / "web"
@@ -94,6 +95,19 @@ class TestRequest(BaseModel):
 def api_test(req: TestRequest):
     """Run one guided attack step against a specific entry point."""
     return run_test(req.finding_type, req.attack_id, (req.url or "").strip(), req.probe, req.level)
+
+
+class RepeatRequest(BaseModel):
+    method: str = "GET"
+    url: str = ""
+    headers: str = ""
+    body: str = ""
+
+
+@app.post("/api/repeat")
+def api_repeat(req: RepeatRequest):
+    """Send one hand-edited request (the Repeater) and return the raw response."""
+    return send_request(req.method, req.url, req.headers, req.body)
 
 
 @app.get("/")

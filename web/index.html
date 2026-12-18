@@ -59,6 +59,38 @@
     </p>
   </main>
 
+  <!-- Repeater: edit a request by hand, resend it, read the response -->
+  <div id="repeater" class="repeater hidden" role="dialog" aria-label="Repeater">
+    <div class="rp-panel">
+      <div class="rp-head">
+        <span class="rp-title">Repeater</span>
+        <span class="rp-sub">Edit the request, send it, read the response.</span>
+        <button id="rp-close" class="rp-close" type="button" aria-label="Close">×</button>
+      </div>
+      <div class="rp-body">
+        <div class="rp-request">
+          <div class="rp-row">
+            <select id="rp-method" aria-label="Method">
+              <option>GET</option><option>POST</option><option>PUT</option>
+              <option>PATCH</option><option>DELETE</option><option>HEAD</option>
+            </select>
+            <input id="rp-url" type="text" placeholder="https://target/path" spellcheck="false" aria-label="URL" />
+            <button id="rp-send" type="button">Send</button>
+          </div>
+          <label class="rp-label">Headers</label>
+          <textarea id="rp-headers" class="rp-area" spellcheck="false" rows="4" aria-label="Headers"></textarea>
+          <label class="rp-label">Body</label>
+          <textarea id="rp-body" class="rp-area" spellcheck="false" rows="4" aria-label="Body"></textarea>
+        </div>
+        <div class="rp-response">
+          <label class="rp-label">Response</label>
+          <div id="rp-status" class="rp-status"></div>
+          <pre id="rp-out" class="rp-out"></pre>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <script src="/app.js"></script>
 </body>
 </html>
