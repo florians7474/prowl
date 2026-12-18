@@ -338,6 +338,7 @@ def analyze(target_url: str, auth=None) -> dict:
                 description_fr="La cible révèle la version exacte des logiciels qu'elle utilise, que l'on peut recouper avec des vulnérabilités connues.",
                 evidence=label,
                 attacks=_attacks_for("version_disclosure"),
+                probe={"techs": [{"name": t["name"], "version": t["version"]} for t in disclosed]},
             )
         )
 

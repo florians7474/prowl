@@ -230,6 +230,19 @@ GUIDANCE = {
                    "l'enregistrement à la session, au lieu de vous fier au seul login."),
         },
     },
+    "cve_general": {
+        "severity": "High",
+        "impact": {
+            "en": ("Running a component with publicly known vulnerabilities hands an attacker ready-made "
+                   "exploits — no research needed, just point them at the version you advertise."),
+            "fr": ("Faire tourner un composant avec des vulnérabilités publiquement connues offre à un attaquant "
+                   "des exploits tout prêts — aucune recherche, il suffit de viser la version que vous affichez."),
+        },
+        "fix": {
+            "en": "Update the affected components to a patched version, and hide version numbers from headers and HTML.",
+            "fr": "Mettez à jour les composants concernés vers une version corrigée, et masquez les numéros de version dans les en-têtes et le HTML.",
+        },
+    },
     "wp_version": {
         "severity": "Low",
         "impact": {
@@ -1045,6 +1058,92 @@ def _cve_lookup(vendor, product, version, limit=6, timeout=25):
     # highest CVSS first, so the most dangerous issues lead
     items.sort(key=lambda x: (x["score"] is None, -(x["score"] or 0)))
     return {"total": data.get("totalResults", len(items)), "top": items[:limit]}
+
+
+# Map a detected technology name to its NVD vendor/product (CPE). Order matters:
+# more specific names first.
+_CPE_MAP = [
+    ("apache http server", ("apache", "http_server")),
+    ("apache tomcat", ("apache", "tomcat")),
+    ("tomcat", ("apache", "tomcat")),
+    ("apache", ("apache", "http_server")),
+    ("nginx", ("nginx", "nginx")),
+    ("openssl", ("openssl", "openssl")),
+    ("php", ("php", "php")),
+    ("wordpress", ("wordpress", "wordpress")),
+    ("drupal", ("drupal", "drupal")),
+    ("joomla", ("joomla", "joomla")),
+    ("jquery ui", ("jquery", "jquery_ui")),
+    ("jquery", ("jquery", "jquery")),
+    ("bootstrap", ("getbootstrap", "bootstrap")),
+    ("lodash", ("lodash", "lodash")),
+    ("mariadb", ("mariadb", "mariadb")),
+    ("mysql", ("oracle", "mysql")),
+    ("microsoft-iis", ("microsoft", "internet_information_services")),
+    ("iis", ("microsoft", "internet_information_services")),
+    ("python", ("python", "python")),
+    ("openssh", ("openbsd", "openssh")),
+]
+
+
+def _cpe_for(name):
+    low = (name or "").lower()
+    for key, cpe in _CPE_MAP:
+        if key in low:
+            return cpe
+    return None
+
+
+def cve_lookup_general(url, probe=None):
+    """Cross-reference every disclosed software version against NVD and report the
+    components with known vulnerabilities."""
+    lang = (probe or {}).get("_lang", "en")
+    techs = (probe or {}).get("techs") or []
+
+    checked, hits, skipped, worst = [], [], [], 0.0
+    for t in techs:
+        name, version = (t.get("name") or ""), (t.get("version") or "")
+        if not version:
+            continue
+        cpe = _cpe_for(name)
+        if not cpe:
+            skipped.append(name)
+            continue
+        checked.append("%s %s" % (name, version))
+        res = _cve_lookup(cpe[0], cpe[1], version, limit=3)
+        if res and res.get("top"):
+            top = res["top"]
+            worst = max(worst, max((it["score"] or 0) for it in top))
+            lead = top[0]
+            sc = ("CVSS %.1f" % lead["score"]) if lead["score"] is not None else "CVSS n/a"
+            hits.append("%s %s — %d known (top %s, %s): %s"
+                        % (name, version, res.get("total", len(top)), lead["id"], sc, lead["summary"][:110]))
+
+    if not checked:
+        return _result("inconclusive",
+            L(lang,
+              "No disclosed component could be matched to the vulnerability database" +
+              (" (" + ", ".join(sorted(set(skipped))[:6]) + " not recognised)." if skipped else "."),
+              "Aucun composant divulgué n'a pu être recoupé avec la base de vulnérabilités" +
+              (" (" + ", ".join(sorted(set(skipped))[:6]) + " non reconnus)." if skipped else ".")))
+
+    if hits:
+        overall = _cvss_to_sev(worst) or "Medium"
+        listing = "\n".join(hits)
+        extra = (" Not matched: " + ", ".join(sorted(set(skipped))[:6]) + ".") if skipped else ""
+        extra_fr = (" Non recoupés : " + ", ".join(sorted(set(skipped))[:6]) + ".") if skipped else ""
+        return _result("present",
+            L(lang,
+              "Disclosed components with known vulnerabilities in NVD:\n" + listing + extra,
+              "Composants divulgués avec des vulnérabilités connues dans NVD :\n" + listing + extra_fr),
+            "Checked: " + ", ".join(checked),
+            **dict(G(lang, "cve_general"), severity=overall))
+
+    return _result("not_present",
+        L(lang,
+          "Checked " + ", ".join(checked) + " against NVD; no known vulnerabilities matched these exact versions.",
+          "Vérifié " + ", ".join(checked) + " dans NVD ; aucune vulnérabilité connue ne correspond à ces versions exactes."),
+        "Checked: " + ", ".join(checked))
 
 
 # ---- WordPress-specific checks ----
@@ -1939,6 +2038,7 @@ RUNNERS = {
     ("wordpress", "plugin_theme_enum"): wp_plugin_theme_enum,
     ("wordpress", "version_cve_lookup"): wp_version_cve,
     ("wordpress", "login_bruteforce"): wp_login_bruteforce,
+    ("version_disclosure", "cve_lookup"): cve_lookup_general,
     ("form", "xss_fields"): form_xss,
     ("form", "field_mapping"): field_mapping,
     ("login_form", "username_enumeration"): username_enumeration,
@@ -1965,6 +2065,7 @@ def runnable_now():
         ("wordpress", "plugin_theme_enum"),
         ("wordpress", "version_cve_lookup"),
         ("wordpress", "login_bruteforce"),
+        ("version_disclosure", "cve_lookup"),
         ("form", "xss_fields"),
         ("form", "field_mapping"),
         ("login_form", "username_enumeration"),
