@@ -645,3 +645,16 @@ body {
 #auth-cookie::placeholder { color: #9aa4b0; }
 #auth-cookie:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); outline: none; }
 .auth-help { margin: 8px 0 0; font-size: 12px; line-height: 1.5; color: var(--muted); }
+.auth-how { margin-top: 10px; }
+.auth-how summary {
+  cursor: pointer; font-size: 13px; font-weight: 600; color: var(--accent);
+  list-style: none;
+}
+.auth-how summary::-webkit-details-marker { display: none; }
+.auth-how summary::before { content: "▸ "; }
+.auth-how[open] summary::before { content: "▾ "; }
+.auth-steps {
+  margin: 8px 0 0; padding-left: 22px;
+  font-size: 12px; line-height: 1.6; color: var(--muted);
+}
+.auth-steps li { margin: 3px 0; }
