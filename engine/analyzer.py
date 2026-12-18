@@ -652,13 +652,23 @@ def _nuclei_finding(n):
         entry_point=n["matched_at"],
         description=desc,
         evidence=f"nuclei: {n['template_id']} · severity {sev}{tag_str}",
-        attacks=[{
-            "id": "nuclei_match",
-            "name": f"Detected by nuclei ({sev})",
-            "noise": "silent",
-            "explanation": "Matched a nuclei detection template during analysis. This is a confirmed observation, not just a lead; verify its impact and remediate.",
-            "status": "observed",
-        }],
+        probe={"template_id": n["template_id"], "target": n["matched_at"]},
+        attacks=[
+            {
+                "id": "nuclei_match",
+                "name": f"Detected by nuclei ({sev})",
+                "noise": "silent",
+                "explanation": "Matched a nuclei detection template during the silent analysis. A confirmed observation, not just a lead.",
+                "status": "observed",
+            },
+            {
+                "id": "nuclei_replay",
+                "name": "Replay (confirm now)",
+                "noise": "silent",
+                "explanation": "Re-run this one nuclei template against the target on demand to confirm the detection is still live, with a plain-language verdict and the exact command.",
+                "status": "planned",
+            },
+        ],
     )
 
 

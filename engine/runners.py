@@ -23,7 +23,7 @@ from urllib.parse import urlparse, parse_qs, urlencode, urlunparse
 
 import requests
 
-from tools import which, _run
+from tools import which, _run, nuclei_replay
 
 UA = "Prowl/0.1 (+security-testing)"
 
@@ -923,6 +923,61 @@ def _excerpt(text, limit=1400):
     return out[:limit]
 
 
+# ---- Nuclei replay: re-run one detection template on demand ----
+
+_NUCLEI_SEV = {"critical": "Critical", "high": "High", "medium": "Medium",
+               "low": "Low", "info": "Info"}
+
+
+def nuclei_replay_runner(url, probe=None):
+    if not which("nuclei"):
+        return _result("inconclusive", "nuclei is not installed in this engine.")
+    probe = probe or {}
+    template_id = probe.get("template_id")
+    target = probe.get("target") or url
+    if not template_id:
+        return _result("inconclusive", "This detection has no template id to replay.")
+
+    matches = nuclei_replay(template_id, target)
+    repro = _repro(["nuclei", "-id", template_id, "-u", target])
+    explain = ("This re-runs the single nuclei template that flagged this finding, against the same "
+               "target, so you can confirm the detection still matches right now.")
+
+    if matches:
+        m = matches[0]
+        sev = _NUCLEI_SEV.get(m.get("severity", "info"), "Info")
+        ev = [f"Template: {m['template_id']}", f"Matched at: {m['matched_at']}"]
+        if m.get("matcher"):
+            ev.append(f"Matcher: {m['matcher']}")
+        if m.get("extracted"):
+            ev.append("Extracted: " + ", ".join(str(x) for x in m["extracted"]))
+        if m.get("reference"):
+            ev.append("Reference: " + ", ".join(m["reference"][:3]))
+        impact = m.get("description") or "This detection was reproduced against the target just now."
+        fix = m.get("remediation") or (
+            "Review the detection, apply the vendor's patch or fix, and restrict or harden the exposed service."
+        )
+        return _result(
+            "present",
+            f"Confirmed: nuclei matched '{m['template_id']}' again on {m['matched_at']} just now. "
+            "The Phase 1 detection is reproducible, not stale.",
+            "\n".join(ev),
+            severity=sev,
+            impact=impact,
+            fix=fix,
+            reproduce=repro,
+            explain=explain,
+        )
+    return _result(
+        "not_present",
+        "nuclei did not match this template on the target just now. The earlier detection may be "
+        "intermittent, already fixed, or the service was briefly unreachable.",
+        f"Replayed {template_id} against {target} with no match.",
+        reproduce=repro,
+        explain=explain,
+    )
+
+
 # ---- dispatch ----
 
 RUNNERS = {
@@ -941,6 +996,7 @@ RUNNERS = {
     ("query_param", "sqli_prove"): sqli_prove,
     ("form", "sqli_prove"): sqli_prove,
     ("login_form", "sqli_prove"): sqli_prove,
+    ("nuclei", "nuclei_replay"): nuclei_replay_runner,
 }
 
 
@@ -966,6 +1022,8 @@ def runnable_now():
             ("form", "sqli_prove"),
             ("login_form", "sqli_prove"),
         ]
+    if which("nuclei"):
+        caps += [("nuclei", "nuclei_replay")]
     return caps
 
 

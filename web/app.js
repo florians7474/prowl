@@ -179,7 +179,7 @@ function buildStep(a, num, ftype, entryPoint, probe) {
   top.appendChild(el("span", "step-name", a.name));
   top.appendChild(el("span", "noise " + a.noise, a.noise));
 
-  const hasTarget = /^https?:/.test(entryPoint || "") || (probe && probe.page);
+  const hasTarget = /^https?:/.test(entryPoint || "") || (probe && (probe.page || probe.target));
   const runnable = a.status !== "observed" && CAPS.has(ftype + "|" + a.id) && hasTarget;
   if (runnable) {
     const btn = el("button", "test-btn", "Test");

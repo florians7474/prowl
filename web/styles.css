@@ -293,6 +293,7 @@ body {
 }
 .tr-sev.sev-critical { color: #fff; background: var(--noisy); border-color: var(--noisy); }
 .tr-sev.sev-high { color: var(--noisy); background: #fdf0f0; border-color: #e6b8b8; }
+.tr-sev.sev-medium { color: #b5651d; background: #fdf4ea; border-color: #e6c9a0; }
 .tr-sev.sev-low { color: var(--moderate); background: #fdf8ec; border-color: #ecd9a6; }
 .tr-sev.sev-info { color: var(--muted); background: var(--panel-2); border-color: var(--border); }
 .tr-summary { font-size: 13px; color: var(--text); }

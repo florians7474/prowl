@@ -182,8 +182,13 @@ def nuclei_scan(targets, timeout=360):
             pass
     if not out:
         return None
+    return _parse_nuclei_jsonl(out, targets[0]) or None
+
+
+def _parse_nuclei_jsonl(out, fallback_target):
+    """Parse nuclei JSONL output into finding dicts."""
     res = []
-    for line in out.splitlines():
+    for line in (out or "").splitlines():
         line = line.strip()
         if not line:
             continue
@@ -195,12 +200,33 @@ def nuclei_scan(targets, timeout=360):
         tags = info.get("tags") or []
         if isinstance(tags, str):
             tags = [t.strip() for t in tags.split(",") if t.strip()]
+        ref = info.get("reference") or []
+        if isinstance(ref, str):
+            ref = [ref]
         res.append({
             "template_id": obj.get("template-id") or obj.get("templateID") or "",
             "name": info.get("name") or obj.get("template-id") or "nuclei finding",
             "severity": (info.get("severity") or "info").lower(),
             "tags": tags,
-            "matched_at": obj.get("matched-at") or obj.get("host") or targets[0],
+            "matched_at": obj.get("matched-at") or obj.get("host") or fallback_target,
             "description": (info.get("description") or "").strip(),
+            "remediation": (info.get("remediation") or "").strip(),
+            "reference": ref,
+            "matcher": obj.get("matcher-name") or "",
+            "extracted": obj.get("extracted-results") or [],
         })
-    return res or None
+    return res
+
+
+def nuclei_replay(template_id, target, timeout=120):
+    """Re-run a single nuclei template against one target, to confirm a Phase 1
+    detection on demand. Returns parsed matches (possibly empty), or None if nuclei
+    is absent or the inputs are missing."""
+    if not which("nuclei") or not template_id or not target:
+        return None
+    _code, out, _err = _run(
+        ["nuclei", "-id", template_id, "-u", target, "-jsonl", "-silent",
+         "-timeout", "6", "-retries", "1", "-no-interactsh"],
+        timeout=timeout,
+    )
+    return _parse_nuclei_jsonl(out, target)
