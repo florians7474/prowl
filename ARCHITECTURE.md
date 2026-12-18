@@ -157,8 +157,9 @@ user sees, then the real capability wired in behind each door.
    Metasploit bundled directly in the image (weight is a non-issue on a lab host), `msfrpcd`
    run on localhost inside the container, and the engine acting as a local RPC client. A
    small, versioned correlation index in the catalog maps a finding to its module, keyed
-   both by CVE (Nuclei surfaces clean CVEs) and by detected technology (for example a
-   WordPress plugin version to its module). Every launch needs explicit confirmation and the
+   both by CVE (from Nuclei on the web layer and from the nmap service/version scan on the
+   server layer) and by detected technology (for example a WordPress plugin version to its
+   module). Every launch needs explicit confirmation and the
    step always carries the loudest noise indicator. Dormant unless an RPC password is set.
 7. **More tools (idea).** Widen the toolbox within Prowl's web scope: **Nikto** for server
    misconfiguration scanning (Phase 1), **amass** alongside subfinder for deeper subdomain
@@ -189,7 +190,10 @@ user sees, then the real capability wired in behind each door.
    scripts. Every service it finds becomes part of the same map, so a second site on port
    8080, an admin interface, a database or a forgotten service all surface as new doors to
    test alongside the web pages. This is analysis, not attack, and combining the web surface
-   and the server surface in one guided view is a core differentiator of Prowl.
+   and the server surface in one guided view is a core differentiator of Prowl. Each service
+   and version nmap identifies is cross-referenced to its known CVEs, and those CVEs feed the
+   Pounce brick exactly like the web CVEs from Nuclei, so a vulnerable service maps straight
+   to its Metasploit module as the loudest, confirm-before-launch step.
 11. **Later.** Exportable session report, authenticated testing of the private area, an
    authorization gate before active tests, live interception (mitmproxy), the
    known-vulnerability cross-reference by detected version, and broader catalog coverage
