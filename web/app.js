@@ -64,6 +64,7 @@ function setLang(lang) {
   renderDetail();
   if (lastData) renderSummary(lastData);
   if (window.__refreshAuthState) window.__refreshAuthState();
+  if (!document.getElementById("repeater").classList.contains("hidden")) renderRepeaterExamples();
 }
 
 function scanPhases() {
@@ -405,11 +406,47 @@ function openRepeater(req) {
   document.getElementById("rp-status").textContent = "";
   document.getElementById("rp-status").className = "rp-status";
   document.getElementById("rp-out").textContent = "";
+  renderRepeaterExamples();
   document.getElementById("repeater").classList.remove("hidden");
 }
 
 function closeRepeater() {
   document.getElementById("repeater").classList.add("hidden");
+}
+
+// A few classic payloads the user can drop into the body to experiment, so they
+// don't have to know the syntax by heart. Clicking inserts at the cursor.
+const RP_EXAMPLES = [
+  { k: "sqli_bypass", v: "admin'-- -" },
+  { k: "sqli_true", v: "' OR '1'='1" },
+  { k: "xss", v: "<script>alert(1)</script>" },
+  { k: "traversal", v: "../../../../etc/passwd" },
+];
+
+function insertIntoBody(text) {
+  const ta = document.getElementById("rp-body");
+  if (!ta) return;
+  ta.focus();
+  const s = ta.selectionStart != null ? ta.selectionStart : ta.value.length;
+  const e = ta.selectionEnd != null ? ta.selectionEnd : ta.value.length;
+  ta.value = ta.value.slice(0, s) + text + ta.value.slice(e);
+  const pos = s + text.length;
+  ta.setSelectionRange(pos, pos);
+}
+
+function renderRepeaterExamples() {
+  const wrap = document.getElementById("rp-examples");
+  if (!wrap) return;
+  wrap.innerHTML = "";
+  for (const ex of RP_EXAMPLES) {
+    const b = el("button", "rp-ex");
+    b.type = "button";
+    b.title = t("rp_ex_" + ex.k + "_h");
+    b.appendChild(document.createTextNode(t("rp_ex_" + ex.k) + " "));
+    b.appendChild(el("span", "rp-ex-code", ex.v));
+    b.addEventListener("click", () => insertIntoBody(ex.v));
+    wrap.appendChild(b);
+  }
 }
 
 async function sendRepeater() {

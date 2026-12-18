@@ -664,3 +664,18 @@ body {
   color: #166534; background: #ecfdf3; border: 1px solid #bbf7d0;
   padding: 2px 8px; border-radius: 999px; margin-left: 4px;
 }
+
+/* ---- Repeater: payload examples under the body ---- */
+.rp-hint { margin-top: 10px; }
+.rp-hint-title { display: block; font-size: 12px; color: var(--muted); line-height: 1.5; margin-bottom: 8px; }
+.rp-examples { display: flex; flex-wrap: wrap; gap: 6px; }
+.rp-ex {
+  font-family: var(--sans); font-size: 12px; color: var(--text);
+  background: var(--panel); border: 1px solid var(--border-strong); border-radius: 7px;
+  padding: 5px 9px; cursor: pointer; text-align: left;
+}
+.rp-ex:hover { border-color: var(--accent); background: var(--accent-soft); }
+.rp-ex-code {
+  font-family: var(--mono, monospace); font-size: 11px; color: var(--accent);
+  background: #fff; border: 1px solid var(--border); border-radius: 5px; padding: 1px 5px;
+}
