@@ -153,41 +153,6 @@ class ResolveRequest(BaseModel):
     raw: str | None = None
 
 
-class DebugFetchRequest(BaseModel):
-    url: str
-    auth: dict | None = None
-
-
-@app.post("/api/debug/fetch")
-def api_debug_fetch(req: DebugFetchRequest):
-    """Temporary diagnostic: fetch a URL a few different ways and report what came
-    back, so we can see why the authenticated form is or isn't detected."""
-    from analyzer import _session, _get
-    ck = (req.auth or {}).get("cookie") or ""
-    CHROME_UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-                 "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
-
-    def probe(ua=None):
-        s = _session(req.auth or {})
-        if ua:
-            s.headers["User-Agent"] = ua
-        r, body = _get(s, req.url)
-        body = body or ""
-        return {
-            "final_path": str(getattr(r, "url", "")).split("192.168.1.119")[-1][:60],
-            "length": len(body),
-            "has_file_input": ('type="file"' in body or "type=file" in body),
-            "has_password": ('name="password"' in body or "name=password" in body),
-        }
-
-    return {
-        "cookie_sent_len": len(ck),
-        "cookie_has_phpsessid": "phpsessid" in ck.lower(),
-        "with_prowl_ua": probe(None),
-        "with_chrome_ua": probe(CHROME_UA),
-    }
-
-
 @app.on_event("startup")
 async def _start_capture_proxy():
     """Start the capture proxy as soon as the engine boots, so the port is always
