@@ -1178,6 +1178,19 @@ def wp_version_cve(url, probe=None):
         major = None
     # WordPress is in the 6.x line; a 7.x+ "version" is almost certainly spoofed.
     masked = bool(major and major[0] >= 7)
+    if masked:
+        # NVD would return open-ended ecosystem CVEs that don't really apply, so a
+        # cross-reference here is noise. Report the masking honestly instead.
+        return _result("present",
+            L(lang,
+              "The version shown is " + version + ", but WordPress has no 7.x line, so this is a masked or fake "
+              "version. That is a small good practice on your side, and it means the exact core version — and its "
+              "real CVEs — can't be determined from here.",
+              "La version affichée est " + version + ", mais WordPress n'a pas de branche 7.x : c'est donc une version "
+              "masquée ou fausse. C'est une petite bonne pratique de votre côté, et cela signifie que la vraie version "
+              "du cœur — et ses CVE réelles — ne peut pas être déterminée ici."),
+            "Reported version " + version + " is not a real WordPress version (likely masked).",
+            **dict(G(lang, "wp_version"), severity="Low"))
 
     cves = _cve_lookup("wordpress", "wordpress", version)
     if cves is None:
