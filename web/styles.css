@@ -679,3 +679,26 @@ body {
   font-family: var(--mono, monospace); font-size: 11px; color: var(--accent);
   background: #fff; border: 1px solid var(--border); border-radius: 5px; padding: 1px 5px;
 }
+
+/* ---- Repeater: per-example how-to + variants ---- */
+.rp-ex-group { display: inline-flex; align-items: stretch; }
+.rp-ex-group .rp-ex { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.rp-ex-info {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 22px; font-family: var(--serif, Georgia, serif); font-style: italic; font-weight: 700;
+  font-size: 12px; color: var(--accent);
+  background: var(--panel); border: 1px solid var(--border-strong); border-left: none;
+  border-top-right-radius: 7px; border-bottom-right-radius: 7px; cursor: pointer;
+}
+.rp-ex-info:hover { background: var(--accent-soft); }
+.rp-ex-detail {
+  margin-top: 10px; padding: 12px 14px;
+  border: 1px solid var(--border); border-left: 3px solid var(--accent);
+  border-radius: 8px; background: var(--panel);
+}
+.rp-ex-head { font-size: 13px; font-weight: 700; color: var(--text); margin-bottom: 4px; }
+.rp-ex-use { margin: 0 0 10px; font-size: 12px; line-height: 1.6; color: var(--muted); }
+.rp-ex-varlabel { font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 6px; }
+.rp-ex-variants { display: flex; flex-wrap: wrap; gap: 6px; }
+.rp-ex-var { cursor: pointer; }
+.rp-ex-var:hover { border-color: var(--accent); }

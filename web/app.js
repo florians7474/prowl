@@ -415,12 +415,17 @@ function closeRepeater() {
 }
 
 // A few classic payloads the user can drop into the body to experiment, so they
-// don't have to know the syntax by heart. Clicking inserts at the cursor.
+// don't have to know the syntax by heart. Clicking inserts at the cursor; the "i"
+// opens a how-to with variants to try.
 const RP_EXAMPLES = [
-  { k: "sqli_bypass", v: "admin'-- -" },
-  { k: "sqli_true", v: "' OR '1'='1" },
-  { k: "xss", v: "<script>alert(1)</script>" },
-  { k: "traversal", v: "../../../../etc/passwd" },
+  { k: "sqli_bypass", v: "admin'-- -",
+    variants: ["admin'-- -", "' OR '1'='1' -- -", "administrator'#", "') OR ('1'='1"] },
+  { k: "sqli_true", v: "' OR '1'='1",
+    variants: ["' OR '1'='1", "' OR 1=1-- -", "\" OR \"1\"=\"1", "' OR 'a'='a"] },
+  { k: "xss", v: "<script>alert(1)</script>",
+    variants: ["<script>alert(1)</script>", "\"><script>alert(1)</script>", "<img src=x onerror=alert(1)>", "<svg onload=alert(1)>"] },
+  { k: "traversal", v: "../../../../etc/passwd",
+    variants: ["../../../../etc/passwd", "....//....//....//etc/passwd", "..%2f..%2f..%2fetc%2fpasswd", "/etc/passwd"] },
 ];
 
 function insertIntoBody(text) {
@@ -434,18 +439,54 @@ function insertIntoBody(text) {
   ta.setSelectionRange(pos, pos);
 }
 
+let RP_DETAIL_OPEN = null;
+
+function showExampleDetail(ex) {
+  const box = document.getElementById("rp-ex-detail");
+  if (!box) return;
+  if (RP_DETAIL_OPEN === ex.k) { box.hidden = true; RP_DETAIL_OPEN = null; return; }
+  RP_DETAIL_OPEN = ex.k;
+  box.hidden = false;
+  box.innerHTML = "";
+  box.appendChild(el("div", "rp-ex-head", t("rp_ex_" + ex.k)));
+  box.appendChild(el("p", "rp-ex-use", t("rp_ex_" + ex.k + "_use")));
+  box.appendChild(el("div", "rp-ex-varlabel", t("rp_ex_variants")));
+  const row = el("div", "rp-ex-variants");
+  for (const vv of ex.variants) {
+    const c = el("button", "rp-ex-code rp-ex-var");
+    c.type = "button";
+    c.textContent = vv;
+    c.title = t("rp_ex_insert");
+    c.addEventListener("click", () => insertIntoBody(vv));
+    row.appendChild(c);
+  }
+  box.appendChild(row);
+}
+
 function renderRepeaterExamples() {
   const wrap = document.getElementById("rp-examples");
   if (!wrap) return;
   wrap.innerHTML = "";
+  const detail = document.getElementById("rp-ex-detail");
+  if (detail) { detail.hidden = true; }
+  RP_DETAIL_OPEN = null;
   for (const ex of RP_EXAMPLES) {
+    const group = el("span", "rp-ex-group");
     const b = el("button", "rp-ex");
     b.type = "button";
     b.title = t("rp_ex_" + ex.k + "_h");
     b.appendChild(document.createTextNode(t("rp_ex_" + ex.k) + " "));
     b.appendChild(el("span", "rp-ex-code", ex.v));
     b.addEventListener("click", () => insertIntoBody(ex.v));
-    wrap.appendChild(b);
+    const info = el("button", "rp-ex-info");
+    info.type = "button";
+    info.textContent = "i";
+    info.setAttribute("aria-label", t("rp_ex_howto"));
+    info.title = t("rp_ex_howto");
+    info.addEventListener("click", () => showExampleDetail(ex));
+    group.appendChild(b);
+    group.appendChild(info);
+    wrap.appendChild(group);
   }
 }
 
