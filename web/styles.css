@@ -816,3 +816,8 @@ body {
 }
 /* Ensure the hidden attribute wins over display:flex on these blocks */
 .cap-controls[hidden], .cap-bodywrap[hidden], .cap-modes[hidden] { display: none !important; }
+.cap-guide { margin-top: 12px; padding: 10px 12px; border: 1px solid #f3d9cc;
+  border-radius: 8px; background: var(--accent-soft); }
+.cap-guide-title { font-size: 13px; font-weight: 700; color: var(--accent); margin-bottom: 6px; }
+.cap-steps { margin: 0; padding-left: 20px; font-size: 12px; line-height: 1.6; color: var(--text); }
+.cap-steps li { margin: 3px 0; }

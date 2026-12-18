@@ -177,7 +177,16 @@
           <code id="cap-port" class="cap-code">8888</code>
           <button id="cap-copy" class="cap-copy" type="button" data-i18n="cap_copy">Copy</button>
         </div>
-        <p class="cap-help" data-i18n="cap_help">Set it as the HTTP proxy in your browser or system network settings, then browse your target. HTTPS sites show up as encrypted tunnels (visible, not editable). Use only against targets you are authorized to test, on your own network.</p>
+        <div class="cap-guide">
+          <div class="cap-guide-title" data-i18n="cap_fp_title">The quick way — FoxyProxy (one-click on/off, keeps your logins):</div>
+          <ol class="cap-steps">
+            <li data-i18n="cap_fp_1">Install the “FoxyProxy Basic” extension from the Chrome Web Store.</li>
+            <li data-i18n="cap_fp_2">Click its icon → Options → Add.</li>
+            <li data-i18n="cap_fp_3">Title: Prowl · Proxy type: HTTP · Hostname and Port: the Host and Port shown above → Save.</li>
+            <li data-i18n="cap_fp_4">Click the FoxyProxy icon → pick “Prowl” to capture, “Turn Off” to stop. Your normal browser and logins stay as they are.</li>
+          </ol>
+        </div>
+        <p class="cap-help" data-i18n="cap_help">Or set it by hand as the HTTP proxy in your browser or system network settings. HTTPS sites show up as encrypted tunnels (visible, not editable). Use only against targets you are authorized to test, on your own network.</p>
       </div>
 
       <div id="cap-controls" class="cap-controls" hidden>
