@@ -27,6 +27,18 @@ WEB_DIR = ROOT / "web"
 app = FastAPI(title="Prowl", version="0.1")
 
 
+@app.middleware("http")
+async def _no_cache_interface(request, call_next):
+    """The interface files change on every update, so tell the browser to revalidate
+    them instead of serving a stale cached copy (which would show an old UI after a
+    rebuild). It can still get a 304 when nothing changed, so this costs nothing."""
+    response = await call_next(request)
+    path = request.url.path
+    if path == "/" or path.endswith((".html", ".js", ".css")):
+        response.headers["Cache-Control"] = "no-cache, must-revalidate"
+    return response
+
+
 class AnalyzeRequest(BaseModel):
     url: str
 
