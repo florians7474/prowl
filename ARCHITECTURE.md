@@ -2,6 +2,30 @@
 
 This document turns the project vision into a concrete build specification. It describes how Prowl is structured, which open source tool powers each phase, and how data flows from a target to a guided attack.
 
+## Design principles (the guardrail)
+
+Prowl keeps growing in power: server-side scanning, exploitation, API and LLM testing, a
+guidance brain. The constant risk is becoming the intimidating tool it was built to replace.
+These principles are the guardrail, to re-read before adding any new capability. The golden
+rule above all of them: simplicity is a property of the surface, never a cap on the power.
+The guided layer hides complexity, it never removes capability. Nothing is dumbed down or
+amputated; the full power stays one step away.
+
+- **One input, one map.** The user enters a URL and sees a map. The dozens of tools behind it
+  are never exposed as tools.
+- **One door at a time.** Progressive disclosure is the law: category or page, then finding,
+  then an ordered checklist. No screen shows everything at once.
+- **One mental model: noise.** Silent to loud is the only concept a beginner must grasp, and
+  it covers the whole range from passive recon to active exploitation.
+- **The guidance brain is what makes scale simple.** The more power is added, the more the
+  brain matters: it turns a hundred findings into "start here," so capability never drowns
+  the user.
+- **Every feature fits the existing unfolding.** A new capability must slot into map → finding
+  → checklist. The moment it demands its own panel, button or jargon, it breaks the model.
+- **Beginner by default, expert on demand.** The guided mode leads; an expert mode unfolds the
+  raw tools, the full requests and every option for anyone who wants them. The power is always
+  reachable, just folded away by default.
+
 ## High-level shape
 
 Prowl has two parts that run on the user's own machine:
