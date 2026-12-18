@@ -44,19 +44,30 @@ body {
   justify-content: space-between;
   gap: 12px;
 }
-.lang-toggle {
+.lang-switch {
   flex-shrink: 0;
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--panel-2);
+}
+.lang-btn {
   font-family: var(--mono);
   font-size: 12.5px;
   font-weight: 600;
-  color: var(--accent);
-  background: var(--accent-soft);
-  border: 1px solid #e9c3b2;
-  border-radius: 7px;
-  padding: 5px 12px;
+  color: var(--muted);
+  background: transparent;
+  border: none;
+  padding: 5px 13px;
   cursor: pointer;
 }
-.lang-toggle:hover { background: #fbe7dc; }
+.lang-btn + .lang-btn { border-left: 1px solid var(--border); }
+.lang-btn:hover { color: var(--text); }
+.lang-btn.active {
+  color: #fff;
+  background: var(--accent);
+}
 .brand { display: flex; align-items: baseline; gap: 12px; }
 .brand-mark {
   font-weight: 700;

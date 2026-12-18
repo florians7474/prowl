@@ -36,11 +36,16 @@ function applyStaticI18n() {
   document.querySelectorAll("[data-i18n]").forEach((n) => { n.textContent = t(n.getAttribute("data-i18n")); });
   document.querySelectorAll("[data-i18n-ph]").forEach((n) => { n.setAttribute("placeholder", t(n.getAttribute("data-i18n-ph"))); });
 }
+function updateLangButtons() {
+  document.querySelectorAll(".lang-btn").forEach((b) => {
+    b.classList.toggle("active", b.getAttribute("data-lang") === LANG);
+  });
+}
 function setLang(lang) {
   LANG = lang;
   try { localStorage.setItem("prowl_lang", lang); } catch (e) {}
   document.documentElement.lang = lang;
-  document.getElementById("lang-toggle").textContent = t("lang_toggle");
+  updateLangButtons();
   applyStaticI18n();
   renderTiles();
   renderDetail();
@@ -581,10 +586,12 @@ form.addEventListener("submit", async (e) => {
   }
 });
 
-// Language: apply the stored choice to the static UI and wire the toggle.
+// Language: apply the stored choice to the static UI and wire the two buttons.
 document.documentElement.lang = LANG;
-document.getElementById("lang-toggle").textContent = t("lang_toggle");
-document.getElementById("lang-toggle").addEventListener("click", () => setLang(LANG === "en" ? "fr" : "en"));
+document.querySelectorAll(".lang-btn").forEach((b) => {
+  b.addEventListener("click", () => setLang(b.getAttribute("data-lang")));
+});
+updateLangButtons();
 applyStaticI18n();
 
 loadCatalog();
