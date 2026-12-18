@@ -376,6 +376,7 @@ window.PROWL_I18N = {
       sqli_param: { name: "Injection SQL", explanation: "Injecter de la syntaxe SQL dans le paramètre et guetter des erreurs de base de données ou des résultats modifiés qui révèlent que l'entrée atteint une requête de façon non sécurisée." },
       xss_param: { name: "Cross-site scripting", explanation: "Injecter un payload script dans le paramètre pour tester s'il s'exécute dans le navigateur au lieu d'être traité comme du texte." },
       field_mapping: { name: "Cartographie des champs", explanation: "Lister les champs du formulaire et sa façon d'envoyer, pour comprendre ce qui atteint le serveur et quels champs valent d'être testés." },
+      csrf_check: { name: "Falsification de requête cross-site (CSRF)", explanation: "Vérifier si le formulaire porte un jeton anti-CSRF et, si une session est capturée, rejouer la soumission sans ce jeton depuis une origine cross-site pour voir si le serveur l'accepte quand même. Modérément bruyant car il soumet réellement le formulaire." },
       sqli_fields: { name: "Injection SQL", explanation: "Injecter de la syntaxe SQL dans les champs du formulaire et guetter des erreurs de base de données ou un comportement modifié." },
       xss_fields: { name: "Cross-site scripting", explanation: "Soumettre un payload script dans les champs pour tester s'il est réfléchi ou stocké puis s'exécute dans un navigateur." },
       upload_type_check: { name: "Vérification des restrictions d'envoi", explanation: "Observer quels types de fichiers l'envoi prétend accepter et comment il les valide." },

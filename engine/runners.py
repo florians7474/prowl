@@ -21,6 +21,7 @@ import json
 import re
 import shlex
 import uuid
+from html.parser import HTMLParser
 from urllib.parse import urlparse, parse_qs, urlencode, urlunparse, urljoin
 
 import requests
@@ -243,6 +244,21 @@ GUIDANCE = {
         "fix": {
             "en": "Set HttpOnly, Secure and SameSite on the session cookie, and issue long, random tokens (128+ bits).",
             "fr": "Mettez HttpOnly, Secure et SameSite sur le cookie de session, et émettez des jetons longs et aléatoires (128 bits et plus).",
+        },
+    },
+    "csrf": {
+        "severity": "Medium",
+        "impact": {
+            "en": ("Without a CSRF defence, an attacker can host a page that silently submits this form using the "
+                   "victim's own logged-in session — changing their data, settings or password without consent, "
+                   "just by getting them to open a link."),
+            "fr": ("Sans défense CSRF, un attaquant peut héberger une page qui soumet silencieusement ce formulaire "
+                   "avec la session connectée de la victime — modifiant ses données, ses réglages ou son mot de passe "
+                   "sans consentement, rien qu'en lui faisant ouvrir un lien."),
+        },
+        "fix": {
+            "en": "Add a per-session anti-CSRF token to every state-changing form and verify it server-side; set SameSite on the session cookie.",
+            "fr": "Ajoutez un jeton anti-CSRF par session à chaque formulaire qui modifie l'état et vérifiez-le côté serveur ; mettez SameSite sur le cookie de session.",
         },
     },
     "cve_general": {
@@ -825,6 +841,150 @@ def authz_check(url, probe=None):
           "Changer l'identifiant sous votre session a été refusé ou n'a rien renvoyé de nouveau, et la page exige "
           "votre cookie pour s'afficher : l'autorisation par enregistrement semble bien appliquée ici."),
         "Tested ids: " + ", ".join(f"{k}={v}" for k, v in numeric.items()))
+
+
+# ---- CSRF: is the form protected against cross-site request forgery, and is that protection enforced? ----
+
+_CSRF_FIELD_RE = re.compile(
+    r"csrf|xsrf|_token|(^|_)token|nonce|authenticity|verification|anti.?csrf|"
+    r"__requestverification", re.I)
+_CSRF_REJECT_RE = re.compile(
+    r"csrf|forbidden|invalid token|token mismatch|missing token|bad request|"
+    r"denied|expired|not allowed|refus|interdit|jeton", re.I)
+
+
+class _FormGrab(HTMLParser):
+    """Collect each form on a page with its action, method and input name/value pairs."""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.forms = []
+        self._cur = None
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        if tag == "form":
+            self._cur = {"action": a.get("action", ""),
+                         "method": (a.get("method") or "get").lower(),
+                         "inputs": []}
+            self.forms.append(self._cur)
+        elif tag in ("input", "textarea", "select", "button") and self._cur is not None:
+            name = a.get("name")
+            if name:
+                self._cur["inputs"].append(
+                    {"name": name, "value": a.get("value", ""),
+                     "type": (a.get("type") or "text").lower()})
+
+    def handle_endtag(self, tag):
+        if tag == "form":
+            self._cur = None
+
+
+def _pick_form(forms, action):
+    """Pick the form whose action matches, else the first POST form, else the first."""
+    if action and forms:
+        ap = urlparse(action).path
+        for f in forms:
+            if urlparse(urljoin(action, f["action"] or "")).path == ap:
+                return f
+    for f in forms:
+        if f["method"] == "post":
+            return f
+    return forms[0] if forms else None
+
+
+def csrf_check(url, probe=None):
+    lang = (probe or {}).get("_lang", "en")
+    probe = probe or {}
+    page = probe.get("page") or url
+    action = probe.get("action") or url
+    sessioned = bool(_auth_cookie())
+
+    try:
+        r = requests.get(page, timeout=15, headers=_hdrs(), allow_redirects=True)
+    except requests.RequestException as exc:
+        return _result("error",
+            L(lang, "The form page could not be loaded.",
+                    "La page du formulaire n'a pas pu être chargée."), str(exc))
+
+    g = _FormGrab()
+    try:
+        g.feed(r.text or "")
+    except Exception:
+        pass
+    form = _pick_form(g.forms, action)
+    if not form:
+        return _result("inconclusive",
+            L(lang, "No form could be parsed on this page right now.",
+                    "Aucun formulaire n'a pu être analysé sur cette page actuellement."))
+
+    act_url = urljoin(str(r.url), form["action"] or "")
+    real_token = next((i for i in form["inputs"]
+                       if _CSRF_FIELD_RE.search(i["name"]) and i.get("value")), None)
+    chain = L(lang, " Replayed under your captured session.",
+                    " Rejoué sous votre session capturée.") if sessioned else ""
+
+    if form["method"] != "post":
+        return _result("info",
+            L(lang,
+              "This form submits with GET, normally a read-only request where CSRF does not apply. CSRF matters for state-changing POST forms.",
+              "Ce formulaire envoie en GET, normalement une requête en lecture seule où le CSRF ne s'applique pas. Le CSRF concerne les formulaires POST qui modifient l'état."),
+            "method=GET; fields: " + ", ".join(i["name"] for i in form["inputs"]))
+
+    # Submission body built from the form's own default values; a benign marker
+    # fills empty fields. Sent from a cross-site origin to mimic a forged request.
+    body = {i["name"]: (i.get("value") or "prowltest") for i in form["inputs"]}
+    cross = {"Origin": "https://prowl-csrf-poc.example",
+             "Referer": "https://prowl-csrf-poc.example/"}
+
+    if real_token is None:
+        detail = "No anti-CSRF token field in the form."
+        confirmed = False
+        try:
+            rp = requests.post(act_url, data=body, timeout=15,
+                               headers=_hdrs(cross), allow_redirects=True)
+            rejected = rp.status_code == 403 or bool(_CSRF_REJECT_RE.search(rp.text or ""))
+            confirmed = rp.status_code < 400 and not rejected
+            detail += " Cross-origin replay -> HTTP %d%s." % (
+                rp.status_code, " (accepted)" if confirmed else " (rejected/blocked)")
+        except requests.RequestException:
+            detail += " Cross-origin replay could not run."
+        return _result("present",
+            L(lang,
+              ("The form posts state-changing data with no anti-CSRF token, and a cross-site replay was accepted by the server."
+               if confirmed else
+               "The form posts state-changing data with no anti-CSRF token. A forged request from another site would be accepted unless SameSite cookies block it."),
+              ("Le formulaire envoie des données qui modifient l'état sans jeton anti-CSRF, et un rejeu cross-site a été accepté par le serveur."
+               if confirmed else
+               "Le formulaire envoie des données qui modifient l'état sans jeton anti-CSRF. Une requête forgée depuis un autre site serait acceptée, sauf si des cookies SameSite la bloquent.")),
+            detail + chain,
+            **(dict(G(lang, "csrf"), severity="High") if confirmed else G(lang, "csrf")))
+
+    # A token is present -> submit WITHOUT it to check the server actually enforces it.
+    no_token = {k: v for k, v in body.items() if k != real_token["name"]}
+    try:
+        rn = requests.post(act_url, data=no_token, timeout=15,
+                           headers=_hdrs(cross), allow_redirects=True)
+    except requests.RequestException:
+        return _result("inconclusive",
+            L(lang, "An anti-CSRF token is present but the enforcement replay could not run.",
+                    "Un jeton anti-CSRF est présent mais le rejeu de vérification n'a pas pu s'exécuter."),
+            "Token field: " + real_token["name"])
+
+    rejected = rn.status_code == 403 or bool(_CSRF_REJECT_RE.search(rn.text or ""))
+    if not rejected and rn.status_code < 400:
+        return _result("present",
+            L(lang,
+              "The form carries an anti-CSRF token (" + real_token["name"] + "), but submitting without it was still accepted — the token is not enforced server-side.",
+              "Le formulaire porte un jeton anti-CSRF (" + real_token["name"] + "), mais une soumission sans lui a quand même été acceptée — le jeton n'est pas vérifié côté serveur."),
+            ("Submit without token -> HTTP %d (accepted)." % rn.status_code) + chain,
+            **dict(G(lang, "csrf"), severity="High"))
+
+    return _result("not_present",
+        L(lang,
+          "The form carries an anti-CSRF token (" + real_token["name"] + ") and a submission without it was rejected, so CSRF protection looks enforced here.",
+          "Le formulaire porte un jeton anti-CSRF (" + real_token["name"] + ") et une soumission sans lui a été rejetée : la protection CSRF semble bien appliquée ici."),
+        ("Submit without token -> HTTP %d (rejected/blocked)." % rn.status_code) + chain)
 
 
 # ---- file upload: does the server accept and run a dangerous file? ----
@@ -2169,6 +2329,7 @@ RUNNERS = {
     ("wordpress", "login_bruteforce"): wp_login_bruteforce,
     ("version_disclosure", "cve_lookup"): cve_lookup_general,
     ("session_cookie", "session_check"): session_check,
+    ("form", "csrf_check"): csrf_check,
     ("form", "xss_fields"): form_xss,
     ("form", "field_mapping"): field_mapping,
     ("login_form", "username_enumeration"): username_enumeration,
@@ -2197,6 +2358,7 @@ def runnable_now():
         ("wordpress", "login_bruteforce"),
         ("version_disclosure", "cve_lookup"),
         ("session_cookie", "session_check"),
+        ("form", "csrf_check"),
         ("form", "xss_fields"),
         ("form", "field_mapping"),
         ("login_form", "username_enumeration"),

@@ -97,6 +97,13 @@
       "status": "planned"
     },
     {
+      "id": "csrf_check",
+      "name": "Cross-site request forgery (CSRF)",
+      "noise": "moderate",
+      "explanation": "Check whether the form carries an anti-CSRF token and, if a session is captured, replay the submission without it from a cross-site origin to see if the server still accepts it.",
+      "status": "planned"
+    },
+    {
       "id": "sqli_fields",
       "name": "SQL injection",
       "noise": "moderate",
