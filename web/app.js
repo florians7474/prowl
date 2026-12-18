@@ -283,6 +283,7 @@ async function runTest(btn, main, ftype, a, url, probe) {
         url,
         probe: probe || null,
         level: parseInt((document.getElementById("sql-level") || {}).value || "2", 10),
+        lang: LANG,
       }),
     });
     data = await res.json();
@@ -302,7 +303,8 @@ function renderTestResult(data) {
   const head = el("div", "tr-head");
   head.appendChild(el("span", "tr-verdict", verdictLabel(data.verdict)));
   if (data.severity) {
-    head.appendChild(el("span", "tr-sev sev-" + data.severity.toLowerCase(), data.severity));
+    const sv = data.severity.toLowerCase();
+    head.appendChild(el("span", "tr-sev sev-" + sv, t("sev_" + sv)));
   }
   box.appendChild(head);
 

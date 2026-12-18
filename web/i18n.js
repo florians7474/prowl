@@ -88,6 +88,11 @@ window.PROWL_I18N = {
       in_size: "Size",
       truncated: "[response truncated]",
       lang_toggle: "FR",
+      sev_critical: "Critical",
+      sev_high: "High",
+      sev_medium: "Medium",
+      sev_low: "Low",
+      sev_info: "Info",
     },
   },
   fr: {
@@ -170,6 +175,11 @@ window.PROWL_I18N = {
       in_size: "Taille",
       truncated: "[réponse tronquée]",
       lang_toggle: "EN",
+      sev_critical: "Critique",
+      sev_high: "Élevé",
+      sev_medium: "Moyen",
+      sev_low: "Faible",
+      sev_info: "Info",
     },
     owasp: {
       A01: { short: "Accès", name: "Contrôle d'accès défaillant", summary: "Atteindre des choses auxquelles vous ne devriez pas avoir accès, par exemple en changeant un identifiant dans une URL pour tomber sur le compte de quelqu'un d'autre." },

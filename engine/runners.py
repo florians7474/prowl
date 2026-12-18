@@ -40,6 +40,21 @@ def _result(verdict, summary, evidence="", **extra):
     return out
 
 
+def L(lang, en, fr):
+    """Pick the English or French variant of a user-facing string."""
+    return fr if lang == "fr" else en
+
+
+def G(lang, kind):
+    """Resolve a GUIDANCE entry (impact/fix) in the chosen language."""
+    g = GUIDANCE[kind]
+    return {
+        "severity": g["severity"],
+        "impact": L(lang, g["impact"]["en"], g["impact"]["fr"]),
+        "fix": L(lang, g["fix"]["en"], g["fix"]["fr"]),
+    }
+
+
 def _redirected_away(resp, base_action):
     """True only when the response landed on a different page than the form itself.
 
@@ -61,95 +76,135 @@ def _redirected_away(resp, base_action):
 GUIDANCE = {
     "sqli": {
         "severity": "Critical",
-        "impact": (
-            "Anyone can talk straight to the database through this entry point: "
-            "read every account and password, sign in without a valid password, "
-            "or change and delete data."
-        ),
-        "fix": (
-            "Use parameterised queries (prepared statements) so a submitted value "
-            "can never change the SQL. Never build the query by pasting the input "
-            "into the string. An ORM or the database driver's binding API does this "
-            "for you."
-        ),
+        "impact": {
+            "en": ("Anyone can talk straight to the database through this entry point: "
+                   "read every account and password, sign in without a valid password, "
+                   "or change and delete data."),
+            "fr": ("N'importe qui peut parler directement à la base de données par ce point d'entrée : "
+                   "lire tous les comptes et mots de passe, se connecter sans mot de passe valide, "
+                   "ou modifier et supprimer des données."),
+        },
+        "fix": {
+            "en": ("Use parameterised queries (prepared statements) so a submitted value "
+                   "can never change the SQL. Never build the query by pasting the input "
+                   "into the string. An ORM or the database driver's binding API does this "
+                   "for you."),
+            "fr": ("Utilisez des requêtes paramétrées (requêtes préparées) pour qu'une valeur "
+                   "soumise ne puisse jamais changer le SQL. Ne construisez jamais la requête en "
+                   "collant l'entrée dans la chaîne. Un ORM ou l'API de liaison du pilote de base "
+                   "de données le fait pour vous."),
+        },
     },
     "xss": {
         "severity": "High",
-        "impact": (
-            "An attacker can make a victim's browser run their script through a "
-            "crafted link: steal the session, act as the victim, or deface the page."
-        ),
-        "fix": (
-            "HTML-encode user input on output so the browser shows it as text, not "
-            "markup. Add a Content-Security-Policy header as a second layer."
-        ),
+        "impact": {
+            "en": ("An attacker can make a victim's browser run their script through a "
+                   "crafted link: steal the session, act as the victim, or deface the page."),
+            "fr": ("Un attaquant peut faire exécuter son script par le navigateur d'une victime "
+                   "via un lien piégé : voler la session, agir à la place de la victime, ou défigurer la page."),
+        },
+        "fix": {
+            "en": ("HTML-encode user input on output so the browser shows it as text, not "
+                   "markup. Add a Content-Security-Policy header as a second layer."),
+            "fr": ("Encodez l'entrée utilisateur en HTML à l'affichage pour que le navigateur la "
+                   "montre comme du texte, pas du balisage. Ajoutez un en-tête Content-Security-Policy "
+                   "comme seconde couche."),
+        },
     },
     "xss_precondition": {
         "severity": "Low",
-        "impact": (
-            "Not a confirmed hole yet: the input is echoed back unencoded, which is "
-            "the precondition for cross-site scripting. Run the XSS step to confirm."
-        ),
-        "fix": (
-            "If the XSS step confirms it, HTML-encode this input wherever it is "
-            "printed back into the page."
-        ),
+        "impact": {
+            "en": ("Not a confirmed hole yet: the input is echoed back unencoded, which is "
+                   "the precondition for cross-site scripting. Run the XSS step to confirm."),
+            "fr": ("Pas encore une faille confirmée : l'entrée est renvoyée non encodée, ce qui est "
+                   "la condition préalable au cross-site scripting. Lancez l'étape XSS pour confirmer."),
+        },
+        "fix": {
+            "en": ("If the XSS step confirms it, HTML-encode this input wherever it is "
+                   "printed back into the page."),
+            "fr": ("Si l'étape XSS le confirme, encodez cette entrée en HTML partout où elle est "
+                   "réaffichée dans la page."),
+        },
     },
     "exposure": {
         "severity": "Info",
-        "impact": (
-            "Not a flaw on its own: this login/admin page is simply reachable from "
-            "outside, so it is a valid door for the credential attacks below."
-        ),
-        "fix": (
-            "Add rate-limiting and multi-factor authentication, and restrict the "
-            "admin area to trusted networks where you can."
-        ),
+        "impact": {
+            "en": ("Not a flaw on its own: this login/admin page is simply reachable from "
+                   "outside, so it is a valid door for the credential attacks below."),
+            "fr": ("Pas une faille en soi : cette page de connexion/administration est simplement "
+                   "accessible depuis l'extérieur, donc c'est une porte valable pour les attaques "
+                   "d'identifiants ci-dessous."),
+        },
+        "fix": {
+            "en": ("Add rate-limiting and multi-factor authentication, and restrict the "
+                   "admin area to trusted networks where you can."),
+            "fr": ("Ajoutez une limitation de débit et l'authentification multifacteur, et restreignez "
+                   "la zone d'administration aux réseaux de confiance quand c'est possible."),
+        },
     },
     "default_creds": {
         "severity": "High",
-        "impact": (
-            "If a default or guessed pair works, an attacker simply signs in as that "
-            "account, often an administrator, with no exploit at all."
-        ),
-        "fix": (
-            "Remove or disable every default account, force a strong password on first "
-            "use, and add rate-limiting plus multi-factor authentication on the login."
-        ),
+        "impact": {
+            "en": ("If a default or guessed pair works, an attacker simply signs in as that "
+                   "account, often an administrator, with no exploit at all."),
+            "fr": ("Si un couple par défaut ou deviné fonctionne, un attaquant se connecte simplement "
+                   "avec ce compte, souvent un administrateur, sans aucune exploitation."),
+        },
+        "fix": {
+            "en": ("Remove or disable every default account, force a strong password on first "
+                   "use, and add rate-limiting plus multi-factor authentication on the login."),
+            "fr": ("Supprimez ou désactivez tous les comptes par défaut, imposez un mot de passe fort "
+                   "dès la première utilisation, et ajoutez une limitation de débit ainsi que "
+                   "l'authentification multifacteur sur la connexion."),
+        },
     },
     "idor": {
         "severity": "High",
-        "impact": (
-            "An attacker can read or change other users' records just by editing an id "
-            "in the URL, with no need to break in at all."
-        ),
-        "fix": (
-            "On every request, check that the signed-in user is allowed to see that "
-            "specific record, not just that they are signed in. Unguessable identifiers "
-            "help, but the real fix is the per-record access check."
-        ),
+        "impact": {
+            "en": ("An attacker can read or change other users' records just by editing an id "
+                   "in the URL, with no need to break in at all."),
+            "fr": ("Un attaquant peut lire ou modifier les enregistrements d'autres utilisateurs "
+                   "simplement en changeant un identifiant dans l'URL, sans avoir à s'introduire."),
+        },
+        "fix": {
+            "en": ("On every request, check that the signed-in user is allowed to see that "
+                   "specific record, not just that they are signed in. Unguessable identifiers "
+                   "help, but the real fix is the per-record access check."),
+            "fr": ("À chaque requête, vérifiez que l'utilisateur connecté a le droit de voir cet "
+                   "enregistrement précis, pas seulement qu'il est connecté. Des identifiants "
+                   "non devinables aident, mais la vraie correction est le contrôle d'accès par enregistrement."),
+        },
     },
     "user_enum": {
         "severity": "Low",
-        "impact": (
-            "An attacker can confirm which usernames are valid, then aim password "
-            "guessing only at real accounts instead of wasting tries on dead ones."
-        ),
-        "fix": (
-            "Return the same message and the same timing whether or not the username "
-            "exists (a single 'invalid username or password'), and add rate-limiting."
-        ),
+        "impact": {
+            "en": ("An attacker can confirm which usernames are valid, then aim password "
+                   "guessing only at real accounts instead of wasting tries on dead ones."),
+            "fr": ("Un attaquant peut confirmer quels noms d'utilisateur sont valides, puis viser "
+                   "ses tentatives de mots de passe uniquement sur les vrais comptes au lieu d'en gaspiller."),
+        },
+        "fix": {
+            "en": ("Return the same message and the same timing whether or not the username "
+                   "exists (a single 'invalid username or password'), and add rate-limiting."),
+            "fr": ("Renvoyez le même message et le même temps de réponse que le nom d'utilisateur "
+                   "existe ou non (un seul « nom d'utilisateur ou mot de passe invalide »), et ajoutez "
+                   "une limitation de débit."),
+        },
     },
     "brute_force": {
         "severity": "Medium",
-        "impact": (
-            "With no lockout or rate-limit, an attacker can keep guessing passwords at "
-            "machine speed until one works."
-        ),
-        "fix": (
-            "Lock or slow an account after a few failed attempts, rate-limit per IP and "
-            "per account, and require multi-factor authentication."
-        ),
+        "impact": {
+            "en": ("With no lockout or rate-limit, an attacker can keep guessing passwords at "
+                   "machine speed until one works."),
+            "fr": ("Sans verrouillage ni limitation de débit, un attaquant peut continuer à deviner "
+                   "des mots de passe à la vitesse d'une machine jusqu'à ce qu'un fonctionne."),
+        },
+        "fix": {
+            "en": ("Lock or slow an account after a few failed attempts, rate-limit per IP and "
+                   "per account, and require multi-factor authentication."),
+            "fr": ("Verrouillez ou ralentissez un compte après quelques échecs, limitez le débit par IP "
+                   "et par compte, et exigez l'authentification multifacteur."),
+        },
     },
 }
 
@@ -157,10 +212,12 @@ GUIDANCE = {
 # ---- reflection check (reflected-XSS precondition) ----
 
 def reflection_check(url, probe=None):
+    lang = (probe or {}).get("_lang", "en")
     p = urlparse(url)
     params = parse_qs(p.query)
     if not params:
-        return _result("inconclusive", "This URL has no query parameters to test.")
+        return _result("inconclusive", L(lang, "This URL has no query parameters to test.",
+                                         "Cette URL n'a aucun paramètre de requête à tester."))
     marker = "prowl" + uuid.uuid4().hex[:8]
     reflected, hit_url = [], None
     for name in params:
@@ -176,19 +233,28 @@ def reflection_check(url, probe=None):
             if hit_url is None:
                 hit_url = test_url
     if reflected:
+        fields = ", ".join(reflected)
         return _result(
             "present",
-            f"The value of {', '.join(reflected)} comes back unencoded in the page. "
-            "That is the precondition for reflected cross-site scripting; the next step is to try an actual script payload.",
-            f"Injected marker {marker} was echoed in the response for: {', '.join(reflected)}.",
+            L(lang,
+              f"The value of {fields} comes back unencoded in the page. "
+              "That is the precondition for reflected cross-site scripting; the next step is to try an actual script payload.",
+              f"La valeur de {fields} revient non encodée dans la page. "
+              "C'est la condition préalable au cross-site scripting réfléchi ; l'étape suivante est d'essayer un vrai payload script."),
+            f"Injected marker {marker} was echoed in the response for: {fields}.",
             reproduce=_repro(["curl", hit_url]),
-            explain=(f"Prowl put a unique marker ({marker}) in the parameter and found it echoed back "
-                     "verbatim in the page. Whatever a page echoes unencoded, a browser will also run if it is a script."),
-            **GUIDANCE["xss_precondition"],
+            explain=L(lang,
+                      f"Prowl put a unique marker ({marker}) in the parameter and found it echoed back "
+                      "verbatim in the page. Whatever a page echoes unencoded, a browser will also run if it is a script.",
+                      f"Prowl a mis un marqueur unique ({marker}) dans le paramètre et l'a retrouvé renvoyé "
+                      "tel quel dans la page. Tout ce qu'une page renvoie non encodé, un navigateur l'exécutera aussi si c'est un script."),
+            **G(lang, "xss_precondition"),
         )
     return _result(
         "not_present",
-        "None of the parameters were reflected unencoded, so reflected XSS through them is unlikely here.",
+        L(lang,
+          "None of the parameters were reflected unencoded, so reflected XSS through them is unlikely here.",
+          "Aucun des paramètres n'a été renvoyé non encodé, donc un XSS réfléchi par ces paramètres est peu probable ici."),
         f"Marker {marker} did not appear in any response.",
     )
 
@@ -196,10 +262,12 @@ def reflection_check(url, probe=None):
 # ---- reflected XSS probe ----
 
 def xss_param(url, probe=None):
+    lang = (probe or {}).get("_lang", "en")
     p = urlparse(url)
     params = parse_qs(p.query)
     if not params:
-        return _result("inconclusive", "This URL has no query parameters to test.")
+        return _result("inconclusive", L(lang, "This URL has no query parameters to test.",
+                                         "Cette URL n'a aucun paramètre de requête à tester."))
     token = "prowl" + uuid.uuid4().hex[:6]
     payload = f'"><{token}>'
     unencoded, encoded, hit_url = [], [], None
@@ -218,26 +286,38 @@ def xss_param(url, probe=None):
         elif f"&lt;{token}&gt;" in r.text or token in r.text:
             encoded.append(name)
     if unencoded:
+        fields = ", ".join(unencoded)
         return _result(
             "present",
-            f"A script-like payload injected into {', '.join(unencoded)} comes back in the page with its tags intact. "
-            "That is a strong sign of cross-site scripting: the input is not being escaped.",
-            f"Payload {payload} was reflected unencoded for: {', '.join(unencoded)}.",
+            L(lang,
+              f"A script-like payload injected into {fields} comes back in the page with its tags intact. "
+              "That is a strong sign of cross-site scripting: the input is not being escaped.",
+              f"Un payload de type script injecté dans {fields} revient dans la page avec ses balises intactes. "
+              "C'est un signe fort de cross-site scripting : l'entrée n'est pas échappée."),
+            f"Payload {payload} was reflected unencoded for: {fields}.",
             reproduce=_repro(["curl", hit_url]),
-            explain=(f"Prowl put the payload {payload} in the parameter. The `\"><...>` opens a new HTML tag; "
-                     "because it comes back in the page as real tags (not escaped text), a browser would execute "
-                     "a script placed the same way."),
-            **GUIDANCE["xss"],
+            explain=L(lang,
+                      f"Prowl put the payload {payload} in the parameter. The `\"><...>` opens a new HTML tag; "
+                      "because it comes back in the page as real tags (not escaped text), a browser would execute "
+                      "a script placed the same way.",
+                      f"Prowl a mis le payload {payload} dans le paramètre. Le `\"><...>` ouvre une nouvelle balise HTML ; "
+                      "comme il revient dans la page sous forme de vraies balises (pas de texte échappé), un navigateur "
+                      "exécuterait un script placé de la même façon."),
+            **G(lang, "xss"),
         )
     if encoded:
         return _result(
             "not_present",
-            "The payload was reflected but safely encoded, so the page escapes its output here. XSS is unlikely through these parameters.",
+            L(lang,
+              "The payload was reflected but safely encoded, so the page escapes its output here. XSS is unlikely through these parameters.",
+              "Le payload a été renvoyé mais encodé correctement, donc la page échappe sa sortie ici. Un XSS par ces paramètres est peu probable."),
             f"Marker {token} appeared only in encoded form.",
         )
     return _result(
         "not_present",
-        "The payload was not reflected, so reflected XSS through these parameters is unlikely here.",
+        L(lang,
+          "The payload was not reflected, so reflected XSS through these parameters is unlikely here.",
+          "Le payload n'a pas été renvoyé, donc un XSS réfléchi par ces paramètres est peu probable ici."),
         f"Payload {payload} did not appear in any response.",
     )
 
@@ -245,22 +325,30 @@ def xss_param(url, probe=None):
 # ---- login/admin exposure check ----
 
 def exposure_check(url, probe=None):
+    lang = (probe or {}).get("_lang", "en")
     try:
         r = requests.get(url, timeout=15, headers={"User-Agent": UA}, allow_redirects=True)
     except requests.RequestException as exc:
-        return _result("inconclusive", "Could not reach the endpoint.", str(exc))
+        return _result("inconclusive", L(lang, "Could not reach the endpoint.",
+                                         "Impossible de joindre le point d'entrée."), str(exc))
     code = r.status_code
     if code < 400:
         return _result(
             "present",
-            f"The login/admin page is reachable from outside (HTTP {code}). It is a valid entry point for the "
-            "credential attacks below; the key defenses to check next are rate-limiting and multi-factor authentication.",
+            L(lang,
+              f"The login/admin page is reachable from outside (HTTP {code}). It is a valid entry point for the "
+              "credential attacks below; the key defenses to check next are rate-limiting and multi-factor authentication.",
+              f"La page de connexion/administration est accessible depuis l'extérieur (HTTP {code}). C'est un point "
+              "d'entrée valable pour les attaques d'identifiants ci-dessous ; les défenses clés à vérifier ensuite sont "
+              "la limitation de débit et l'authentification multifacteur."),
             f"GET {url} -> {code}, final URL {r.url}",
-            **GUIDANCE["exposure"],
+            **G(lang, "exposure"),
         )
     return _result(
         "not_present",
-        f"The endpoint is not openly reachable (HTTP {code}); it may be protected, restricted or moved.",
+        L(lang,
+          f"The endpoint is not openly reachable (HTTP {code}); it may be protected, restricted or moved.",
+          f"Le point d'entrée n'est pas librement accessible (HTTP {code}) ; il est peut-être protégé, restreint ou déplacé."),
         f"GET {url} -> {code}",
     )
 
@@ -268,8 +356,10 @@ def exposure_check(url, probe=None):
 # ---- SQL injection via sqlmap ----
 
 def sqli_param(url, probe=None):
+    lang = (probe or {}).get("_lang", "en")
     if not which("sqlmap"):
-        return _result("inconclusive", "sqlmap is not installed in this engine.")
+        return _result("inconclusive", L(lang, "sqlmap is not installed in this engine.",
+                                         "sqlmap n'est pas installé dans ce moteur."))
     level = (probe or {}).get("_level", 2)
     code, out, err = _run(
         ["sqlmap", "-u", url, "--batch", f"--level={level}", f"--risk={_risk(level)}", "--smart",
@@ -282,25 +372,34 @@ def sqli_param(url, probe=None):
     if re.search(r"is vulnerable|appears to be injectable|identified the following injection point", text, re.I):
         return _result(
             "present",
-            "sqlmap found a SQL injection point: the parameter reaches the database unsafely. "
-            "This is a confirmed, high-impact finding, verify and fix it.",
+            L(lang,
+              "sqlmap found a SQL injection point: the parameter reaches the database unsafely. "
+              "This is a confirmed, high-impact finding, verify and fix it.",
+              "sqlmap a trouvé un point d'injection SQL : le paramètre atteint la base de données de façon non sécurisée. "
+              "C'est un résultat confirmé à fort impact, à vérifier et corriger."),
             excerpt,
             reproduce=_repro(["sqlmap", "-u", url, f"--level={level}", f"--risk={_risk(level)}",
                               "--technique=BEU", "--batch"]),
-            explain=("sqlmap slips SQL-breaking strings into each URL parameter and watches how the page "
-                     "reacts. A reaction only the database could produce is what confirms the injection; "
-                     "add --dbs or --dump to the same command to read data out."),
-            **GUIDANCE["sqli"],
+            explain=L(lang,
+                      "sqlmap slips SQL-breaking strings into each URL parameter and watches how the page "
+                      "reacts. A reaction only the database could produce is what confirms the injection; "
+                      "add --dbs or --dump to the same command to read data out.",
+                      "sqlmap glisse des chaînes qui cassent le SQL dans chaque paramètre d'URL et observe comment "
+                      "la page réagit. Une réaction que seule la base de données pourrait produire confirme l'injection ; "
+                      "ajoutez --dbs ou --dump à la même commande pour extraire des données."),
+            **G(lang, "sqli"),
         )
     if re.search(r"do not(?: seem to)? (?:appear to )?be injectable|all tested parameters.*not.*injectable", text, re.I):
         return _result(
             "not_present",
-            "sqlmap tested the parameters and did not find SQL injection here.",
+            L(lang, "sqlmap tested the parameters and did not find SQL injection here.",
+              "sqlmap a testé les paramètres et n'a pas trouvé d'injection SQL ici."),
             excerpt,
         )
     return _result(
         "inconclusive",
-        "sqlmap ran but could not decide. The target may filter or rate-limit the probes.",
+        L(lang, "sqlmap ran but could not decide. The target may filter or rate-limit the probes.",
+          "sqlmap s'est exécuté mais n'a pas pu trancher. La cible filtre peut-être ou limite le débit des sondes."),
         excerpt,
     )
 
@@ -320,12 +419,15 @@ def _risk(level):
 
 
 def form_sqli(url, probe=None):
+    lang = (probe or {}).get("_lang", "en")
     if not which("sqlmap"):
-        return _result("inconclusive", "sqlmap is not installed in this engine.")
+        return _result("inconclusive", L(lang, "sqlmap is not installed in this engine.",
+                                         "sqlmap n'est pas installé dans ce moteur."))
     probe = probe or {}
     action = probe.get("action") or probe.get("page")
     if not action or not str(action).startswith("http"):
-        return _result("error", "No action URL for this form.")
+        return _result("error", L(lang, "No action URL for this form.",
+                                   "Pas d'URL d'action pour ce formulaire."))
     method = (probe.get("method") or "get").lower()
     fields = probe.get("fields") or []
     level = probe.get("_level", 2)
@@ -343,7 +445,8 @@ def form_sqli(url, probe=None):
     if not testable:
         testable = [f for f in fields if not SUBMIT_HINT.search(f)]
     if not testable:
-        return _result("inconclusive", "This form has no input field to test (only buttons).")
+        return _result("inconclusive", L(lang, "This form has no input field to test (only buttons).",
+                                         "Ce formulaire n'a aucun champ de saisie à tester (que des boutons)."))
 
     cmd = ["sqlmap", "--batch", f"--level={level}", f"--risk={_risk(level)}", "--technique=BEU",
            "--disable-coloring", "--flush-session", "--timeout=10", "--retries=1",
@@ -361,27 +464,39 @@ def form_sqli(url, probe=None):
     text = (out or "") + "\n" + (err or "")
     excerpt = _excerpt(text)
     if re.search(r"is vulnerable|appears to be injectable|identified the following injection point", text, re.I):
+        tf = ", ".join(testable)
         return _result(
             "present",
-            "sqlmap found a SQL injection point in this form: one of its fields reaches the database unsafely. "
-            "A confirmed, high-impact finding.",
+            L(lang,
+              "sqlmap found a SQL injection point in this form: one of its fields reaches the database unsafely. "
+              "A confirmed, high-impact finding.",
+              "sqlmap a trouvé un point d'injection SQL dans ce formulaire : l'un de ses champs atteint la base de "
+              "données de façon non sécurisée. Un résultat confirmé à fort impact."),
             excerpt,
             reproduce=_repro(repro_parts),
-            explain=(f"sqlmap submits the form over and over with SQL-breaking values in the "
-                     f"{', '.join(testable)} field(s), keeping the other fields intact so the query still runs, "
-                     "and confirms the injection when the database's own behaviour shows through. Add --dbs or "
-                     "--dump to read data out."),
-            **GUIDANCE["sqli"],
+            explain=L(lang,
+                      f"sqlmap submits the form over and over with SQL-breaking values in the "
+                      f"{tf} field(s), keeping the other fields intact so the query still runs, "
+                      "and confirms the injection when the database's own behaviour shows through. Add --dbs or "
+                      "--dump to read data out.",
+                      f"sqlmap soumet le formulaire encore et encore avec des valeurs qui cassent le SQL dans le(s) "
+                      f"champ(s) {tf}, en gardant les autres champs intacts pour que la requête tourne toujours, "
+                      "et confirme l'injection quand le comportement propre de la base transparaît. Ajoutez --dbs ou "
+                      "--dump pour extraire des données."),
+            **G(lang, "sqli"),
         )
     if re.search(r"do not(?: seem to)? (?:appear to )?be injectable|all tested.*not.*injectable|no parameter", text, re.I):
         return _result(
             "not_present",
-            "sqlmap tested the form's fields and did not find SQL injection here.",
+            L(lang, "sqlmap tested the form's fields and did not find SQL injection here.",
+              "sqlmap a testé les champs du formulaire et n'a pas trouvé d'injection SQL ici."),
             excerpt,
         )
     return _result(
         "inconclusive",
-        "sqlmap ran on the form but could not decide (the page may filter input, or the form was not testable).",
+        L(lang,
+          "sqlmap ran on the form but could not decide (the page may filter input, or the form was not testable).",
+          "sqlmap s'est exécuté sur le formulaire mais n'a pas pu trancher (la page filtre peut-être l'entrée, ou le formulaire n'était pas testable)."),
         excerpt,
     )
 
@@ -394,11 +509,13 @@ DENY_RE = re.compile(r"forbidden|unauthori|access denied|not allowed|must log|"
 
 
 def idor_check(url, probe=None):
+    lang = (probe or {}).get("_lang", "en")
     p = urlparse(url)
     params = parse_qs(p.query)
     numeric = {k: v[0] for k, v in params.items() if v and NUM_RE.match(v[0])}
     if not numeric:
-        return _result("inconclusive", "This URL has no numeric identifier to tamper with.")
+        return _result("inconclusive", L(lang, "This URL has no numeric identifier to tamper with.",
+                                         "Cette URL n'a aucun identifiant numérique à manipuler."))
 
     def fetch(q):
         test_url = urlunparse(p._replace(query=urlencode(q, doseq=True)))
@@ -433,18 +550,26 @@ def idor_check(url, probe=None):
             detail.append(f"{name}: reached other records at {', '.join(reached)} (baseline {val})")
 
     if hits:
+        h = ", ".join(hits)
         return _result(
             "present",
-            "Changing the identifier in " + ", ".join(hits) + " returned other, valid-looking records with no "
-            "access check in the way. That is the broken-access-control (IDOR) pattern: records are addressed by a "
-            "guessable id and not checked against who is asking.",
+            L(lang,
+              "Changing the identifier in " + h + " returned other, valid-looking records with no "
+              "access check in the way. That is the broken-access-control (IDOR) pattern: records are addressed by a "
+              "guessable id and not checked against who is asking.",
+              "Changer l'identifiant dans " + h + " a renvoyé d'autres enregistrements d'apparence valide sans aucun "
+              "contrôle d'accès. C'est le schéma du contrôle d'accès défaillant (IDOR) : les enregistrements sont adressés "
+              "par un identifiant devinable et ne sont pas vérifiés selon qui demande."),
             "\n".join(detail),
-            **GUIDANCE["idor"],
+            **G(lang, "idor"),
         )
     return _result(
         "not_present",
-        "Changing the numeric identifier did not open other records here (the server denied, "
-        "redirected, or answered the same), so no obvious IDOR through these parameters.",
+        L(lang,
+          "Changing the numeric identifier did not open other records here (the server denied, "
+          "redirected, or answered the same), so no obvious IDOR through these parameters.",
+          "Changer l'identifiant numérique n'a pas ouvert d'autres enregistrements ici (le serveur a refusé, "
+          "redirigé, ou répondu pareil), donc pas d'IDOR évident par ces paramètres."),
         "Tested: " + ", ".join(f"{k}={v}" for k, v in numeric.items()),
     )
 
@@ -465,10 +590,12 @@ COMMON_PAIRS = [
 
 
 def default_credentials(url, probe=None):
+    lang = (probe or {}).get("_lang", "en")
     probe = probe or {}
     action = probe.get("action") or probe.get("page")
     if not action or not str(action).startswith("http"):
-        return _result("error", "No action URL for this form.")
+        return _result("error", L(lang, "No action URL for this form.",
+                                   "Pas d'URL d'action pour ce formulaire."))
     method = (probe.get("method") or "get").lower()
     fields = probe.get("fields") or []
 
@@ -483,7 +610,8 @@ def default_credentials(url, probe=None):
     user_field = next((f for f in fields if USER_HINT.search(f) and not PASS_HINT.search(f)), None)
     pass_field = next((f for f in fields if PASS_HINT.search(f)), None)
     if not user_field or not pass_field:
-        return _result("inconclusive", "Could not pick out the username and password fields on this form.")
+        return _result("inconclusive", L(lang, "Could not pick out the username and password fields on this form.",
+                                         "Impossible d'identifier les champs nom d'utilisateur et mot de passe de ce formulaire."))
 
     def submit(user, pw):
         data = dict(base_data)
@@ -502,7 +630,8 @@ def default_credentials(url, probe=None):
     # default pair does is judged against how this known-bad login was answered.
     base_r = submit("prowl_nouser_" + uuid.uuid4().hex[:6], uuid.uuid4().hex[:10])
     if base_r is None:
-        return _result("inconclusive", "Could not reach the login form.")
+        return _result("inconclusive", L(lang, "Could not reach the login form.",
+                                         "Impossible de joindre le formulaire de connexion."))
     base_len = len(base_r.text)
     base_has_fail = bool(FAIL_HINT.search(base_r.text))
 
@@ -524,16 +653,21 @@ def default_credentials(url, probe=None):
 
     excerpt = "Tried: " + ", ".join(tried) if tried else "No pair could be submitted."
     if hits:
+        h = ", ".join(hits)
         return _result(
             "present",
-            "A default credential pair was accepted (the login answered differently from a "
-            "known-bad attempt): " + ", ".join(hits) + ". Default or weak credentials are a direct way in.",
-            excerpt + "\nAccepted / anomalous: " + ", ".join(hits),
-            **GUIDANCE["default_creds"],
+            L(lang,
+              "A default credential pair was accepted (the login answered differently from a "
+              "known-bad attempt): " + h + ". Default or weak credentials are a direct way in.",
+              "Un couple d'identifiants par défaut a été accepté (la connexion a répondu différemment d'une "
+              "tentative sûrement fausse) : " + h + ". Des identifiants par défaut ou faibles sont une entrée directe."),
+            excerpt + "\nAccepted / anomalous: " + h,
+            **G(lang, "default_creds"),
         )
     return _result(
         "not_present",
-        "None of the common default credential pairs were accepted here.",
+        L(lang, "None of the common default credential pairs were accepted here.",
+          "Aucun des couples d'identifiants par défaut courants n'a été accepté ici."),
         excerpt,
     )
 
@@ -541,10 +675,12 @@ def default_credentials(url, probe=None):
 # ---- username enumeration on a login form ----
 
 def username_enumeration(url, probe=None):
+    lang = (probe or {}).get("_lang", "en")
     probe = probe or {}
     action = probe.get("action") or probe.get("page")
     if not action or not str(action).startswith("http"):
-        return _result("error", "No action URL for this form.")
+        return _result("error", L(lang, "No action URL for this form.",
+                                   "Pas d'URL d'action pour ce formulaire."))
     method = (probe.get("method") or "get").lower()
     fields = probe.get("fields") or []
 
@@ -557,7 +693,8 @@ def username_enumeration(url, probe=None):
     user_field = next((f for f in fields if USER_HINT.search(f) and not PASS_HINT.search(f)), None)
     pass_field = next((f for f in fields if PASS_HINT.search(f)), None)
     if not user_field:
-        return _result("inconclusive", "Could not pick out the username field on this form.")
+        return _result("inconclusive", L(lang, "Could not pick out the username field on this form.",
+                                         "Impossible d'identifier le champ nom d'utilisateur de ce formulaire."))
 
     wrong_pw = uuid.uuid4().hex[:12]
 
@@ -579,7 +716,8 @@ def username_enumeration(url, probe=None):
     # for every attempt, so any difference in the answer is down to the username alone.
     fake_r = submit("prowl_nouser_" + uuid.uuid4().hex[:8])
     if fake_r is None:
-        return _result("inconclusive", "Could not reach the login form.")
+        return _result("inconclusive", L(lang, "Could not reach the login form.",
+                                         "Impossible de joindre le formulaire de connexion."))
     fake_len = len(fake_r.text)
     fake_fail = bool(FAIL_HINT.search(fake_r.text))
 
@@ -595,16 +733,22 @@ def username_enumeration(url, probe=None):
             differ.append(user)
 
     if differ:
+        d = ", ".join(differ)
         return _result(
             "present",
-            "The login answers differently for " + ", ".join(differ) + " than for a made-up username, so it reveals "
-            "which accounts exist. An attacker can build a list of valid usernames before even trying passwords.",
-            "Usernames that produced a different response: " + ", ".join(differ),
-            **GUIDANCE["user_enum"],
+            L(lang,
+              "The login answers differently for " + d + " than for a made-up username, so it reveals "
+              "which accounts exist. An attacker can build a list of valid usernames before even trying passwords.",
+              "La connexion répond différemment pour " + d + " que pour un nom inventé, donc elle révèle "
+              "quels comptes existent. Un attaquant peut dresser une liste de noms valides avant même d'essayer des mots de passe."),
+            "Usernames that produced a different response: " + d,
+            **G(lang, "user_enum"),
         )
     return _result(
         "not_present",
-        "The login answered the same for real-looking and made-up usernames, so it does not appear to leak which accounts exist.",
+        L(lang,
+          "The login answered the same for real-looking and made-up usernames, so it does not appear to leak which accounts exist.",
+          "La connexion a répondu pareil pour des noms vraisemblables et inventés, donc elle ne semble pas révéler quels comptes existent."),
         "Tested: " + ", ".join(candidates),
     )
 
@@ -619,10 +763,12 @@ BRUTE_PASSWORDS = ["password", "123456", "admin", "admin123", "letmein", "welcom
 
 
 def brute_force(url, probe=None):
+    lang = (probe or {}).get("_lang", "en")
     probe = probe or {}
     action = probe.get("action") or probe.get("page")
     if not action or not str(action).startswith("http"):
-        return _result("error", "No action URL for this form.")
+        return _result("error", L(lang, "No action URL for this form.",
+                                   "Pas d'URL d'action pour ce formulaire."))
     method = (probe.get("method") or "get").lower()
     fields = probe.get("fields") or []
 
@@ -635,7 +781,8 @@ def brute_force(url, probe=None):
     user_field = next((f for f in fields if USER_HINT.search(f) and not PASS_HINT.search(f)), None)
     pass_field = next((f for f in fields if PASS_HINT.search(f)), None)
     if not user_field or not pass_field:
-        return _result("inconclusive", "Could not pick out the username and password fields on this form.")
+        return _result("inconclusive", L(lang, "Could not pick out the username and password fields on this form.",
+                                         "Impossible d'identifier les champs nom d'utilisateur et mot de passe de ce formulaire."))
 
     username = "admin"
 
@@ -655,7 +802,8 @@ def brute_force(url, probe=None):
     # Baseline: one deliberately wrong password to compare each guess against.
     base_r = submit("prowl_wrong_" + uuid.uuid4().hex[:8])
     if base_r is None:
-        return _result("inconclusive", "Could not reach the login form.")
+        return _result("inconclusive", L(lang, "Could not reach the login form.",
+                                         "Impossible de joindre le formulaire de connexion."))
     base_len = len(base_r.text)
     base_fail = bool(FAIL_HINT.search(base_r.text))
     # Lockout wording already in the baseline page is just static content (security
@@ -680,34 +828,47 @@ def brute_force(url, probe=None):
     if cracked:
         return _result(
             "present",
-            f"A password from a common list was accepted for '{username}': the account uses a weak, guessable password.",
+            L(lang,
+              f"A password from a common list was accepted for '{username}': the account uses a weak, guessable password.",
+              f"Un mot de passe d'une liste courante a été accepté pour « {username} » : le compte utilise un mot de passe faible et devinable."),
             f"Accepted: {username}/{cracked} after {attempts} attempt(s).",
             severity="High",
-            impact="An attacker can sign in as this account by guessing from a short list of common passwords.",
-            fix="Enforce strong, unique passwords, lock the account after a few failed attempts, and require multi-factor authentication.",
+            impact=L(lang,
+                     "An attacker can sign in as this account by guessing from a short list of common passwords.",
+                     "Un attaquant peut se connecter avec ce compte en devinant depuis une courte liste de mots de passe courants."),
+            fix=L(lang,
+                  "Enforce strong, unique passwords, lock the account after a few failed attempts, and require multi-factor authentication.",
+                  "Imposez des mots de passe forts et uniques, verrouillez le compte après quelques échecs, et exigez l'authentification multifacteur."),
         )
     if throttled:
         return _result(
             "not_present",
-            f"The login started blocking or rate-limiting after {attempts} failed attempt(s), so it has some brute-force protection.",
+            L(lang,
+              f"The login started blocking or rate-limiting after {attempts} failed attempt(s), so it has some brute-force protection.",
+              f"La connexion a commencé à bloquer ou limiter le débit après {attempts} échec(s), elle a donc une certaine protection anti-brute-force."),
             f"Throttling or lockout detected on attempt {attempts}.",
         )
     return _result(
         "present",
-        f"The login accepted {attempts} wrong passwords in a row with no lockout or rate-limit. "
-        "Nothing stops an attacker from guessing passwords at machine speed.",
+        L(lang,
+          f"The login accepted {attempts} wrong passwords in a row with no lockout or rate-limit. "
+          "Nothing stops an attacker from guessing passwords at machine speed.",
+          f"La connexion a accepté {attempts} mauvais mots de passe d'affilée sans verrouillage ni limitation de débit. "
+          "Rien n'empêche un attaquant de deviner des mots de passe à la vitesse d'une machine."),
         f"{attempts} failed attempts for '{username}', no throttling or lockout observed.",
-        **GUIDANCE["brute_force"],
+        **G(lang, "brute_force"),
     )
 
 
 # ---- field mapping on a form (pure observation) ----
 
 def field_mapping(url, probe=None):
+    lang = (probe or {}).get("_lang", "en")
     probe = probe or {}
     fields = probe.get("fields") or []
     if not fields:
-        return _result("inconclusive", "No fields were captured for this form.")
+        return _result("inconclusive", L(lang, "No fields were captured for this form.",
+                                         "Aucun champ n'a été capturé pour ce formulaire."))
     method = (probe.get("method") or "get").upper()
     action = probe.get("action") or probe.get("page")
 
@@ -724,21 +885,26 @@ def field_mapping(url, probe=None):
     if buttons:
         lines.append("Submit control: " + ", ".join(buttons))
 
-    summary = (
-        f"This form submits by {method} with {len(inputs)} input field(s) worth testing"
-        + (f": {', '.join(inputs)}." if inputs else ".")
-        + " The injection and XSS steps target these fields."
-    )
+    ins = ", ".join(inputs)
+    summary = L(lang,
+                f"This form submits by {method} with {len(inputs)} input field(s) worth testing"
+                + (f": {ins}." if inputs else ".")
+                + " The injection and XSS steps target these fields.",
+                f"Ce formulaire s'envoie en {method} avec {len(inputs)} champ(s) de saisie à tester"
+                + (f" : {ins}." if inputs else ".")
+                + " Les étapes d'injection et de XSS visent ces champs.")
     return _result("info", summary, "\n".join(lines))
 
 
 # ---- cross-site scripting on a form's fields ----
 
 def form_xss(url, probe=None):
+    lang = (probe or {}).get("_lang", "en")
     probe = probe or {}
     action = probe.get("action") or probe.get("page")
     if not action or not str(action).startswith("http"):
-        return _result("error", "No action URL for this form.")
+        return _result("error", L(lang, "No action URL for this form.",
+                                   "Pas d'URL d'action pour ce formulaire."))
     method = (probe.get("method") or "get").lower()
     fields = probe.get("fields") or []
 
@@ -754,7 +920,8 @@ def form_xss(url, probe=None):
     if not testable:
         testable = [f for f in fields if not SUBMIT_HINT.search(f)]
     if not testable:
-        return _result("inconclusive", "This form has no input field to test (only buttons).")
+        return _result("inconclusive", L(lang, "This form has no input field to test (only buttons).",
+                                         "Ce formulaire n'a aucun champ de saisie à tester (que des boutons)."))
 
     token = "prowl" + uuid.uuid4().hex[:6]
     payload = f'"><{token}>'
@@ -781,26 +948,38 @@ def form_xss(url, probe=None):
             repro = _repro(["curl", "-X", "POST", base, "--data", urlencode(hit_data)])
         else:
             repro = _repro(["curl", base + "?" + urlencode(hit_data)])
+        fields2 = ", ".join(unencoded)
         return _result(
             "present",
-            f"A script-like payload submitted in {', '.join(unencoded)} comes back in the page with its tags intact. "
-            "That is a strong sign of cross-site scripting: the form's input is not escaped on output.",
-            f"Payload {payload} was reflected unencoded for: {', '.join(unencoded)}.",
+            L(lang,
+              f"A script-like payload submitted in {fields2} comes back in the page with its tags intact. "
+              "That is a strong sign of cross-site scripting: the form's input is not escaped on output.",
+              f"Un payload de type script soumis dans {fields2} revient dans la page avec ses balises intactes. "
+              "C'est un signe fort de cross-site scripting : l'entrée du formulaire n'est pas échappée à l'affichage."),
+            f"Payload {payload} was reflected unencoded for: {fields2}.",
             reproduce=repro,
-            explain=(f"Prowl submitted the form with {payload} in the {', '.join(unencoded)} field. "
-                     "The `\"><...>` opens a new HTML tag; because it comes back as real tags, a browser would "
-                     "run a script placed the same way."),
-            **GUIDANCE["xss"],
+            explain=L(lang,
+                      f"Prowl submitted the form with {payload} in the {fields2} field. "
+                      "The `\"><...>` opens a new HTML tag; because it comes back as real tags, a browser would "
+                      "run a script placed the same way.",
+                      f"Prowl a soumis le formulaire avec {payload} dans le champ {fields2}. "
+                      "Le `\"><...>` ouvre une nouvelle balise HTML ; comme il revient sous forme de vraies balises, "
+                      "un navigateur exécuterait un script placé de la même façon."),
+            **G(lang, "xss"),
         )
     if encoded:
         return _result(
             "not_present",
-            "The payload was reflected but safely encoded, so the form escapes its output here. XSS is unlikely through these fields.",
+            L(lang,
+              "The payload was reflected but safely encoded, so the form escapes its output here. XSS is unlikely through these fields.",
+              "Le payload a été renvoyé mais encodé correctement, donc le formulaire échappe sa sortie ici. Un XSS par ces champs est peu probable."),
             f"Marker {token} appeared only in encoded form.",
         )
     return _result(
         "not_present",
-        "The payload was not reflected, so reflected XSS through this form's fields is unlikely here.",
+        L(lang,
+          "The payload was not reflected, so reflected XSS through this form's fields is unlikely here.",
+          "Le payload n'a pas été renvoyé, donc un XSS réfléchi par les champs de ce formulaire est peu probable ici."),
         f"Payload {payload} did not appear in any response.",
     )
 
@@ -833,8 +1012,10 @@ def _parse_prove(text):
 
 
 def sqli_prove(url, probe=None):
+    lang = (probe or {}).get("_lang", "en")
     if not which("sqlmap"):
-        return _result("inconclusive", "sqlmap is not installed in this engine.")
+        return _result("inconclusive", L(lang, "sqlmap is not installed in this engine.",
+                                         "sqlmap n'est pas installé dans ce moteur."))
     probe = probe or {}
     level = probe.get("_level", 2)
     base_flags = ["--batch", f"--level={level}", f"--risk={_risk(level)}",
@@ -855,7 +1036,8 @@ def sqli_prove(url, probe=None):
         if not testable:
             testable = [f for f in fields if not SUBMIT_HINT.search(f)]
         if not testable:
-            return _result("inconclusive", "This form has no input field to prove against.")
+            return _result("inconclusive", L(lang, "This form has no input field to prove against.",
+                                             "Ce formulaire n'a aucun champ de saisie contre lequel prouver."))
         target += ["-p", ",".join(testable)]
         if (probe.get("method") or "get").lower() == "post":
             target += ["-u", base, "--data", urlencode(data)]
@@ -886,31 +1068,43 @@ def sqli_prove(url, probe=None):
         if facts.get("databases"):
             lines.append(f"Databases ({len(facts['databases'])}): " + ", ".join(facts["databases"]))
         headline = " · ".join(p for p in [
-            facts.get("current_db") and f"database '{facts['current_db']}'",
-            facts.get("current_user") and f"user '{facts['current_user']}'",
-            facts.get("databases") and f"{len(facts['databases'])} databases visible",
+            facts.get("current_db") and L(lang, f"database '{facts['current_db']}'", f"base « {facts['current_db']} »"),
+            facts.get("current_user") and L(lang, f"user '{facts['current_user']}'", f"utilisateur « {facts['current_user']} »"),
+            facts.get("databases") and L(lang, f"{len(facts['databases'])} databases visible", f"{len(facts['databases'])} bases visibles"),
         ] if p)
         return _result(
             "present",
-            "Proof pulled straight from your target through the injection: " + headline + ". "
-            "This is real data read out of the database, not a guess, so the injection is genuinely exploitable.",
+            L(lang,
+              "Proof pulled straight from your target through the injection: " + headline + ". "
+              "This is real data read out of the database, not a guess, so the injection is genuinely exploitable.",
+              "Preuve extraite directement de votre cible via l'injection : " + headline + ". "
+              "Ce sont de vraies données lues dans la base, pas une supposition, donc l'injection est réellement exploitable."),
             "\n".join(lines) + "\n\n--- sqlmap ---\n" + _excerpt(text),
             reproduce=repro,
-            explain=("This is the exact sqlmap command Prowl ran. The flags --current-db, --current-user and "
-                     "--dbs ask the database, through the injection, for its own name, the user it runs as and "
-                     "the list of databases. Swap in --dump to read a whole table."),
-            **GUIDANCE["sqli"],
+            explain=L(lang,
+                      "This is the exact sqlmap command Prowl ran. The flags --current-db, --current-user and "
+                      "--dbs ask the database, through the injection, for its own name, the user it runs as and "
+                      "the list of databases. Swap in --dump to read a whole table.",
+                      "C'est la commande sqlmap exacte que Prowl a lancée. Les options --current-db, --current-user et "
+                      "--dbs demandent à la base, via l'injection, son propre nom, l'utilisateur sous lequel elle tourne et "
+                      "la liste des bases. Remplacez par --dump pour lire une table entière."),
+            **G(lang, "sqli"),
         )
     if re.search(r"do not(?: seem to)? (?:appear to )?be injectable|all tested.*not.*injectable|not injectable", text, re.I):
         return _result(
             "not_present",
-            "Could not pull data: sqlmap did not confirm a SQL injection on this entry point, so there is nothing to prove here.",
+            L(lang,
+              "Could not pull data: sqlmap did not confirm a SQL injection on this entry point, so there is nothing to prove here.",
+              "Impossible d'extraire des données : sqlmap n'a pas confirmé d'injection SQL sur ce point d'entrée, il n'y a donc rien à prouver ici."),
             _excerpt(text),
         )
     return _result(
         "inconclusive",
-        "sqlmap ran but could not extract data (the target may filter input, or the injection is blind and slow at this depth). "
-        "Try a higher SQL test depth.",
+        L(lang,
+          "sqlmap ran but could not extract data (the target may filter input, or the injection is blind and slow at this depth). "
+          "Try a higher SQL test depth.",
+          "sqlmap s'est exécuté mais n'a pas pu extraire de données (la cible filtre peut-être l'entrée, ou l'injection est aveugle et lente à cette profondeur). "
+          "Essayez une profondeur de test SQL plus élevée."),
         _excerpt(text),
     )
 
@@ -930,18 +1124,24 @@ _NUCLEI_SEV = {"critical": "Critical", "high": "High", "medium": "Medium",
 
 
 def nuclei_replay_runner(url, probe=None):
+    lang = (probe or {}).get("_lang", "en")
     if not which("nuclei"):
-        return _result("inconclusive", "nuclei is not installed in this engine.")
+        return _result("inconclusive", L(lang, "nuclei is not installed in this engine.",
+                                         "nuclei n'est pas installé dans ce moteur."))
     probe = probe or {}
     template_id = probe.get("template_id")
     target = probe.get("target") or url
     if not template_id:
-        return _result("inconclusive", "This detection has no template id to replay.")
+        return _result("inconclusive", L(lang, "This detection has no template id to replay.",
+                                         "Cette détection n'a pas d'identifiant de template à rejouer."))
 
     matches = nuclei_replay(template_id, target)
     repro = _repro(["nuclei", "-id", template_id, "-u", target])
-    explain = ("This re-runs the single nuclei template that flagged this finding, against the same "
-               "target, so you can confirm the detection still matches right now.")
+    explain = L(lang,
+                "This re-runs the single nuclei template that flagged this finding, against the same "
+                "target, so you can confirm the detection still matches right now.",
+                "Ceci relance le seul template nuclei qui a signalé ce résultat, contre la même "
+                "cible, pour que vous puissiez confirmer que la détection correspond toujours maintenant.")
 
     if matches:
         m = matches[0]
@@ -953,14 +1153,18 @@ def nuclei_replay_runner(url, probe=None):
             ev.append("Extracted: " + ", ".join(str(x) for x in m["extracted"]))
         if m.get("reference"):
             ev.append("Reference: " + ", ".join(m["reference"][:3]))
-        impact = m.get("description") or "This detection was reproduced against the target just now."
-        fix = m.get("remediation") or (
-            "Review the detection, apply the vendor's patch or fix, and restrict or harden the exposed service."
-        )
+        impact = m.get("description") or L(lang, "This detection was reproduced against the target just now.",
+                                           "Cette détection vient d'être reproduite contre la cible.")
+        fix = m.get("remediation") or L(lang,
+            "Review the detection, apply the vendor's patch or fix, and restrict or harden the exposed service.",
+            "Examinez la détection, appliquez le correctif de l'éditeur, et restreignez ou durcissez le service exposé.")
         return _result(
             "present",
-            f"Confirmed: nuclei matched '{m['template_id']}' again on {m['matched_at']} just now. "
-            "The Phase 1 detection is reproducible, not stale.",
+            L(lang,
+              f"Confirmed: nuclei matched '{m['template_id']}' again on {m['matched_at']} just now. "
+              "The Phase 1 detection is reproducible, not stale.",
+              f"Confirmé : nuclei a de nouveau correspondu à « {m['template_id']} » sur {m['matched_at']} à l'instant. "
+              "La détection de la phase 1 est reproductible, pas périmée."),
             "\n".join(ev),
             severity=sev,
             impact=impact,
@@ -970,8 +1174,11 @@ def nuclei_replay_runner(url, probe=None):
         )
     return _result(
         "not_present",
-        "nuclei did not match this template on the target just now. The earlier detection may be "
-        "intermittent, already fixed, or the service was briefly unreachable.",
+        L(lang,
+          "nuclei did not match this template on the target just now. The earlier detection may be "
+          "intermittent, already fixed, or the service was briefly unreachable.",
+          "nuclei n'a pas correspondu à ce template sur la cible à l'instant. La détection précédente est peut-être "
+          "intermittente, déjà corrigée, ou le service était brièvement injoignable."),
         f"Replayed {template_id} against {target} with no match.",
         reproduce=repro,
         explain=explain,
@@ -1027,13 +1234,16 @@ def runnable_now():
     return caps
 
 
-def run_test(finding_type, attack_id, url, probe=None, level=2):
+def run_test(finding_type, attack_id, url, probe=None, level=2, lang="en"):
+    lang = "fr" if lang == "fr" else "en"
     fn = RUNNERS.get((finding_type, attack_id))
     if not fn:
-        return _result("unsupported", "This test is not wired yet.")
+        return _result("unsupported", L(lang, "This test is not wired yet.",
+                                        "Ce test n'est pas encore branché."))
     opts = dict(probe or {})
     opts["_level"] = max(1, min(5, int(level or 2)))  # sqlmap level, clamped 1-5
+    opts["_lang"] = lang
     try:
         return fn(url, opts)
     except Exception as exc:  # a runner must never crash the request
-        return _result("error", "The test could not run.", str(exc))
+        return _result("error", L(lang, "The test could not run.", "Le test n'a pas pu s'exécuter."), str(exc))
