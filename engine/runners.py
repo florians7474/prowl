@@ -761,6 +761,28 @@ def _upload_data(fields, file_field):
     return {n: "1" for n in (fields or []) if n and n != file_field}
 
 
+def _is_login_page(r):
+    """True when a response is really a login screen (so our session is not valid),
+    which otherwise gets mistaken for a successful upload."""
+    if r is None:
+        return False
+    if "/login" in str(getattr(r, "url", "")).lower():
+        return True
+    t = (getattr(r, "text", "") or "").lower()
+    has_pw = ('type="password"' in t or "type=password" in t
+              or 'name="password"' in t or "name=password" in t)
+    return has_pw and ("login" in t or "sign in" in t or "sign-in" in t or "connexion" in t)
+
+
+_UPLOAD_LOGIN_MSG = (
+    "The upload page sent us to a login screen, so the authenticated session is not "
+    "valid (it may have expired). Refresh your cookie in the 'Authenticated session' "
+    "panel and run this again.",
+    "La page d'envoi nous a renvoyés vers un écran de connexion : la session authentifiée "
+    "n'est pas valide (elle a sans doute expiré). Rafraîchissez votre cookie dans le panneau "
+    "« Session authentifiée » et relancez.")
+
+
 def _upload_candidate_urls(action, page, text, fname):
     """Guess where an uploaded file might be reachable, to test execution.
     Reads any path the response reveals (including ../ relative ones) and adds the
@@ -803,12 +825,21 @@ def upload_type_check(url, probe=None):
         return _result("inconclusive", L(lang,
             "No named file input was found on this form, so there is nothing to upload to.",
             "Aucun champ de fichier nommé n'a été trouvé sur ce formulaire, il n'y a donc rien où envoyer."))
+    try:
+        pre = requests.get(action, timeout=15, headers=_hdrs(), allow_redirects=True)
+    except requests.RequestException:
+        pre = None
+    if _is_login_page(pre):
+        return _result("inconclusive", L(lang, *_UPLOAD_LOGIN_MSG))
+
     files = {file_field: ("prowl_test.txt", b"prowl upload test\n", "text/plain")}
     try:
         r = requests.post(action, files=files, data=_upload_data(probe.get("fields"), file_field),
                           timeout=20, headers=_hdrs(), allow_redirects=True)
     except requests.RequestException as exc:
         return _result("error", L(lang, "The upload could not run.", "L'envoi n'a pas pu s'exécuter."), str(exc))
+    if _is_login_page(r):
+        return _result("inconclusive", L(lang, *_UPLOAD_LOGIN_MSG))
     text = r.text or ""
     accepted = r.status_code < 400 and not _UPLOAD_REJECT.search(text)
     where = _upload_candidate_urls(action, probe.get("page"), text, "prowl_test.txt")
@@ -834,6 +865,15 @@ def malicious_upload(url, probe=None):
             "No named file input was found on this form, so there is nothing to upload to.",
             "Aucun champ de fichier nommé n'a été trouvé sur ce formulaire, il n'y a donc rien où envoyer."))
 
+    # Preflight: make sure the session really reaches the upload page, so we don't
+    # mistake a login redirect for the upload accepting our file.
+    try:
+        pre = requests.get(action, timeout=15, headers=_hdrs(), allow_redirects=True)
+    except requests.RequestException:
+        pre = None
+    if _is_login_page(pre):
+        return _result("inconclusive", L(lang, *_UPLOAD_LOGIN_MSG))
+
     # Classic bypasses: real extension, double extension, alternate PHP extensions,
     # case tricks, and a spoofed image content-type.
     variants = [
@@ -853,6 +893,8 @@ def malicious_upload(url, probe=None):
                               timeout=20, headers=_hdrs(), allow_redirects=True)
         except requests.RequestException:
             continue
+        if _is_login_page(r):          # session died mid-test: don't count as accepted
+            return _result("inconclusive", L(lang, *_UPLOAD_LOGIN_MSG))
         if r.status_code < 400 and not _UPLOAD_REJECT.search(r.text or ""):
             accepted.append(fname)
             for u in _upload_candidate_urls(action, page, r.text, fname):
