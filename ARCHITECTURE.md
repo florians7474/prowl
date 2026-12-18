@@ -298,7 +298,23 @@ user sees, then the real capability wired in behind each door.
    - **Excessive agency**: abusing any tools or APIs the model can call.
    Out of scope here because they are not black-box testable against a deployed app: training
    data poisoning, model supply chain, and vector/RAG risks, which belong to build time.
-21. **Later.** An authorization gate before active tests, live interception (mitmproxy), and
+21. **Controlled egress and anonymity (idea).** Give the whole engine a single outbound path
+   so a tester works from a controlled external vantage without leaking their real identity on
+   an authorized engagement. This is about anonymity (hiding who sends the traffic), not
+   invisibility: a scan is noisy by nature, so it hides the who, never the that, and the noise
+   indicator stays the honest model. Planned shape:
+   - **One configurable egress proxy** (HTTP or SOCKS, Tor-capable) that every tool honors, so
+     katana, nuclei, ffuf, sqlmap and nmap all leave through the same chosen exit instead of
+     each going out on its own.
+   - **Exit-IP indicator** showing the address the target currently sees, in the spirit of a
+     privacy indicator.
+   - **Kill switch** that blocks traffic if the proxy drops, so the real IP never leaks.
+   - **IP rotation** across a pool to spread requests over several exits.
+   Network-level anonymity can also stay at the infrastructure layer (running Prowl on a host
+   whose default route is a VPN gateway), as the deployment doc already describes; this feature
+   centralizes it inside the tool. Scope: for authorized testing from a controlled vantage, not
+   for striking a target without a trace.
+22. **Later.** An authorization gate before active tests, live interception (mitmproxy), and
    the known-vulnerability cross-reference by detected version.
 
 ### Implementation notes
