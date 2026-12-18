@@ -1147,8 +1147,28 @@ def wp_plugin_theme_enum(url, probe=None):
                 "Aucun chemin d'extension ou de thème n'était exposé dans le HTML de la page d'accueil."))
 
 
-# A recent-ish WordPress core, to flag an obviously old version.
-_WP_RECENT = (6, 4)
+
+
+def _ver_tuple(v):
+    out = []
+    for part in str(v).split("."):
+        m = re.match(r"\d+", part)
+        out.append(int(m.group()) if m else 0)
+    return tuple(out) or (0,)
+
+
+def _wp_latest_version(timeout=15):
+    """Fetch the current stable WordPress version from wordpress.org."""
+    try:
+        r = requests.get("https://api.wordpress.org/core/version-check/1.7/",
+                         timeout=timeout, headers={"User-Agent": UA})
+        if r.status_code == 200:
+            for o in (json.loads(r.text).get("offers") or []):
+                if o.get("current"):
+                    return o["current"]
+    except (requests.RequestException, ValueError):
+        pass
+    return None
 
 
 def wp_version_cve(url, probe=None):
@@ -1172,55 +1192,48 @@ def wp_version_cve(url, probe=None):
             L(lang, "The WordPress version is not disclosed, so it can't be matched to known issues from here.",
                     "La version de WordPress n'est pas divulguée, impossible de la recouper avec des failles connues ici."))
 
-    try:
-        major = tuple(int(x) for x in version.split(".")[:2])
-    except ValueError:
-        major = None
-    # WordPress is in the 6.x line; a 7.x+ "version" is almost certainly spoofed.
-    masked = bool(major and major[0] >= 7)
-    if masked:
-        # NVD would return open-ended ecosystem CVEs that don't really apply, so a
-        # cross-reference here is noise. Report the masking honestly instead.
+    # Compare against the real current WordPress version instead of guessing.
+    latest = _wp_latest_version()
+    up_to_date = bool(latest and _ver_tuple(version) >= _ver_tuple(latest))
+
+    if up_to_date:
         return _result("present",
             L(lang,
-              "The version shown is " + version + ", but WordPress has no 7.x line, so this is a masked or fake "
-              "version. That is a small good practice on your side, and it means the exact core version — and its "
-              "real CVEs — can't be determined from here.",
-              "La version affichée est " + version + ", mais WordPress n'a pas de branche 7.x : c'est donc une version "
-              "masquée ou fausse. C'est une petite bonne pratique de votre côté, et cela signifie que la vraie version "
-              "du cœur — et ses CVE réelles — ne peut pas être déterminée ici."),
-            "Reported version " + version + " is not a real WordPress version (likely masked).",
+              "WordPress " + version + " is the current version (latest is " + latest + "), so the core is up to date "
+              "— no known core CVEs apply. The only minor point is that the version is on show; hiding it gives an "
+              "attacker one less hint.",
+              "WordPress " + version + " est la version actuelle (la dernière est " + latest + "), le cœur est donc à "
+              "jour — aucune CVE connue du cœur ne s'applique. Le seul point mineur : la version est affichée ; la "
+              "masquer retire un indice à un attaquant."),
+            "Version %s is current (latest %s)." % (version, latest),
             **dict(G(lang, "wp_version"), severity="Low"))
 
     cves = _cve_lookup("wordpress", "wordpress", version)
+    behind_en = (" It is behind the current version (" + latest + ").") if latest else ""
+    behind_fr = (" Elle est en retard sur la version actuelle (" + latest + ").") if latest else ""
+
     if cves is None:
         return _result("present",
             L(lang,
-              "WordPress version " + version + " is publicly disclosed, but the CVE database could not be reached "
-              "to list exact vulnerabilities. Try again, or check WPScan / wpvulndb.",
-              "La version " + version + " de WordPress est divulguée, mais la base CVE n'a pas pu être jointe pour "
-              "lister les vulnérabilités exactes. Réessayez, ou consultez WPScan / wpvulndb."),
+              "WordPress version " + version + " is publicly disclosed." + behind_en + " The CVE database could not be "
+              "reached to list exact vulnerabilities — try again, or check WPScan / wpvulndb.",
+              "La version " + version + " de WordPress est divulguée." + behind_fr + " La base CVE n'a pas pu être "
+              "jointe pour lister les vulnérabilités exactes — réessayez, ou consultez WPScan / wpvulndb."),
             "Detected version: " + version + " (CVE lookup unavailable)",
             **G(lang, "wp_version"))
 
     top = cves.get("top", [])
     total = cves.get("total", 0)
-    mask_note_en = (" Note: WordPress has no 7.x line, so this version string is probably masked or fake — the match "
-                    "below may not reflect the real core version." if masked else "")
-    mask_note_fr = (" Note : WordPress n'a pas de branche 7.x, cette version est donc probablement masquée ou fausse — "
-                    "le recoupement ci-dessous peut ne pas refléter la vraie version du cœur." if masked else "")
-
     if not top:
         return _result("present",
             L(lang,
-              "WordPress version " + version + " is disclosed, but no CVE in NVD matched this exact version." + mask_note_en,
-              "La version " + version + " de WordPress est divulguée, mais aucune CVE de NVD ne correspond à cette "
-              "version exacte." + mask_note_fr),
+              "WordPress version " + version + " is disclosed." + behind_en + " No CVE in NVD matched this exact version.",
+              "La version " + version + " de WordPress est divulguée." + behind_fr + " Aucune CVE de NVD ne correspond "
+              "à cette version exacte."),
             "Detected version: " + version + " — 0 NVD matches",
             **G(lang, "wp_version"))
 
     overall = _cvss_to_sev(top[0]["score"]) or "Medium"
-
     lines = []
     for it in top:
         sc = ("CVSS %.1f" % it["score"]) if it["score"] is not None else "CVSS n/a"
@@ -1229,11 +1242,11 @@ def wp_version_cve(url, probe=None):
 
     return _result("present",
         L(lang,
-          "NVD lists %d known vulnerabilities referencing WordPress %s. The most severe found:\n%s%s"
-          % (total, version, listing, mask_note_en),
-          "NVD recense %d vulnérabilités connues liées à WordPress %s. Les plus sévères trouvées :\n%s%s"
-          % (total, version, listing, mask_note_fr)),
-        "Version %s · %d NVD matches · top CVE: %s" % (version, total, top[0]["id"]),
+          "WordPress " + version + " is out of date." + behind_en + " NVD lists %d known vulnerabilities referencing "
+          "it. The most severe found:\n%s" % (total, listing),
+          "WordPress " + version + " n'est pas à jour." + behind_fr + " NVD recense %d vulnérabilités connues qui la "
+          "concernent. Les plus sévères trouvées :\n%s" % (total, listing)),
+        "Version %s (latest %s) · %d NVD matches · top CVE: %s" % (version, latest or "?", total, top[0]["id"]),
         **dict(G(lang, "wp_version"), severity=overall))
 
 
