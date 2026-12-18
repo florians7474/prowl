@@ -58,6 +58,7 @@ function scanPhases() {
 let phaseTimer = null;
 let elapsedTimer = null;
 let lastData = null;
+const TEST_RESULTS = {}; // "entryPoint||attackId" -> verdict, to build the report
 
 function startScanning() {
   progressEl.classList.add("on");
@@ -301,6 +302,7 @@ async function runTest(btn, main, ftype, a, url, probe) {
     btn.textContent = t("test");
     btn.classList.remove("testing");
   }
+  TEST_RESULTS[url + "||" + a.id] = { attack: a, data };
   main.appendChild(renderTestResult(data));
 }
 
@@ -480,6 +482,105 @@ function renderSummary(data) {
       summaryEl.appendChild(fuzzBtn);
     }
   }
+
+  // Turn the session into a shareable, printable report.
+  const repBtn = el("button", "report-open", t("export_report"));
+  repBtn.type = "button";
+  repBtn.addEventListener("click", exportReport);
+  summaryEl.appendChild(repBtn);
+}
+
+// ---- Exportable report ----
+
+function esc(s) {
+  return String(s == null ? "" : s).replace(/[&<>"]/g, (c) =>
+    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+}
+
+function exportReport() {
+  if (!lastData) return;
+  const tg = lastData.target;
+  const url = tg.final_url || tg.url;
+  const when = new Date().toLocaleString(LANG === "fr" ? "fr-FR" : "en-US");
+
+  const techChips = (lastData.technologies || [])
+    .map((x) => `<span class="tech">${esc(x.name)}${x.version ? " " + esc(x.version) : ""}</span>`)
+    .join("");
+
+  let body = "";
+  for (const cid of CATEGORY_ORDER) {
+    const entry = grouped[cid];
+    if (!entry || !entry.findings.length) continue;
+    const meta = entry.category;
+    body += `<section class="cat"><h2>${esc(meta.id)} &middot; ${esc(owaspField(cid, meta, "name"))}</h2>`;
+    for (const f of entry.findings) {
+      body += `<div class="finding"><div class="f-title">${esc(findingText(f, "title"))}</div>`;
+      body += `<div class="f-entry">${esc(f.entry_point)}</div>`;
+      body += `<div class="f-desc">${esc(findingText(f, "description"))}</div>`;
+      let tested = "";
+      for (const a of f.attacks || []) {
+        const r = TEST_RESULTS[f.entry_point + "||" + a.id];
+        if (!r) continue;
+        const d = r.data;
+        tested += `<div class="verdict v-${esc(d.verdict)}">`;
+        tested += `<span class="v-head">${esc(attackField(a, "name"))} — <strong>${esc(verdictLabel(d.verdict))}</strong>`;
+        if (d.severity) tested += ` <span class="sev sev-${esc(d.severity.toLowerCase())}">${esc(t("sev_" + d.severity.toLowerCase()))}</span>`;
+        tested += `</span>`;
+        if (d.summary) tested += `<div class="v-sum">${esc(d.summary)}</div>`;
+        if (d.impact) tested += `<div class="v-block"><em>${esc(t("block_impact"))}</em> ${esc(d.impact)}</div>`;
+        if (d.fix) tested += `<div class="v-block"><em>${esc(t("block_fix"))}</em> ${esc(d.fix)}</div>`;
+        tested += `</div>`;
+      }
+      body += tested || `<div class="no-test">${esc(t("rep_no_tests"))}</div>`;
+      body += `</div>`;
+    }
+    body += `</section>`;
+  }
+  if (!body) body = `<p>${esc(t("rep_no_findings"))}</p>`;
+
+  const html = `<!doctype html><html lang="${LANG}"><head><meta charset="utf-8">
+<title>${esc(t("rep_doc_title"))} — ${esc(url)}</title>
+<style>
+:root{--ink:#1b2127;--muted:#697582;--line:#e3e7ec;--accent:#9a3412;--red:#b91c1c;--green:#166534;--amber:#a16207}
+*{box-sizing:border-box}body{font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:var(--ink);max-width:860px;margin:0 auto;padding:40px 24px;line-height:1.5}
+h1{color:var(--accent);margin:0 0 4px}h2{border-bottom:2px solid var(--line);padding-bottom:6px;margin-top:34px;font-size:18px}
+.meta{color:var(--muted);font-size:14px;margin-bottom:6px}.meta b{color:var(--ink)}
+.tech{display:inline-block;border:1px solid var(--line);border-radius:999px;padding:2px 10px;margin:3px 4px 0 0;font-size:12px}
+.finding{border:1px solid var(--line);border-radius:8px;padding:12px 14px;margin:12px 0}
+.f-title{font-weight:600}.f-entry{font-family:ui-monospace,Consolas,monospace;font-size:12px;color:var(--muted);margin:2px 0 6px;word-break:break-all}
+.f-desc{font-size:13px;color:#44505c}
+.no-test{font-size:12px;color:var(--muted);font-style:italic;margin-top:8px}
+.verdict{border-left:3px solid var(--line);padding:8px 11px;margin-top:10px;border-radius:6px;background:#f6f8fa}
+.verdict.v-present{border-left-color:var(--red);background:#fdf0f0}
+.verdict.v-not_present{border-left-color:var(--green);background:#f0faf2}
+.verdict.v-inconclusive{border-left-color:var(--amber);background:#fdf8ec}
+.v-head{font-size:13px}.v-sum{font-size:13px;margin-top:4px}
+.v-block{font-size:12.5px;margin-top:5px}.v-block em{color:var(--muted);font-style:normal;text-transform:uppercase;font-size:10.5px;letter-spacing:.4px;font-weight:700}
+.sev{font-size:10px;font-weight:700;text-transform:uppercase;border:1px solid;border-radius:999px;padding:1px 7px}
+.sev-critical{color:#fff;background:var(--red);border-color:var(--red)}.sev-high{color:var(--red);border-color:var(--red)}
+.sev-medium{color:#b5651d;border-color:#b5651d}.sev-low{color:var(--amber);border-color:var(--amber)}.sev-info{color:var(--muted);border-color:var(--line)}
+footer{margin-top:34px;border-top:1px solid var(--line);padding-top:12px;color:var(--muted);font-size:12px}
+@media print{body{padding:0}.finding{break-inside:avoid}}
+</style></head><body>
+<h1>${esc(t("rep_doc_title"))}</h1>
+<div class="meta"><b>${esc(t("rep_target"))}:</b> ${esc(url)}</div>
+<div class="meta"><b>${esc(t("rep_generated"))}:</b> ${esc(when)} &middot; ${esc(lastData.stats.findings)} ${esc(t("meta_findings"))}</div>
+<div class="meta"><b>${esc(t("rep_tech"))}:</b></div><div>${techChips}</div>
+<h2 style="border:0;margin-top:26px">${esc(t("rep_findings_h"))}</h2>
+${body}
+<footer>${esc(t("rep_footer"))}</footer>
+</body></html>`;
+
+  const blob = new Blob([html], { type: "text/html" });
+  const a = document.createElement("a");
+  let host = "report";
+  try { host = new URL(url).hostname || "report"; } catch (e) {}
+  a.href = URL.createObjectURL(blob);
+  a.download = `prowl-report-${host}-${new Date().toISOString().slice(0, 10)}.html`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
 
 // ---- Intruder ----
