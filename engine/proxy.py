@@ -390,8 +390,11 @@ async def stop() -> dict:
         resolve(fid, "forward")
     if _server is not None:
         _server.close()
+        # Do NOT await wait_closed(): long-lived HTTPS tunnels keep connections
+        # open, and waiting for them to drain would hang the stop request. close()
+        # stops accepting new connections and releases the listening port at once.
         try:
-            await _server.wait_closed()
+            await asyncio.wait_for(_server.wait_closed(), timeout=0.5)
         except Exception:
             pass
         _server = None
