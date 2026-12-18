@@ -153,6 +153,29 @@ class ResolveRequest(BaseModel):
     raw: str | None = None
 
 
+class DebugFetchRequest(BaseModel):
+    url: str
+    auth: dict | None = None
+
+
+@app.post("/api/debug/fetch")
+def api_debug_fetch(req: DebugFetchRequest):
+    """Temporary diagnostic: fetch a URL exactly as the analyzer does and report
+    what came back, so we can see why a form is or isn't detected."""
+    from analyzer import _session, _get
+    s = _session(req.auth or {})
+    r, body = _get(s, req.url)
+    return {
+        "status": getattr(r, "status_code", None),
+        "final": getattr(r, "url", ""),
+        "length": len(body or ""),
+        "forms": (body or "").count("<form"),
+        "has_file_input": ('type="file"' in (body or "") or "type=file" in (body or "")),
+        "has_password": ('name="password"' in (body or "") or "name=password" in (body or "")),
+        "head": (body or "")[:60],
+    }
+
+
 @app.on_event("startup")
 async def _start_capture_proxy():
     """Start the capture proxy as soon as the engine boots, so the port is always
