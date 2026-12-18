@@ -91,6 +91,28 @@
     </div>
   </div>
 
+  <!-- Intruder: fire a wordlist at a FUZZ position and see what stands out -->
+  <div id="intruder" class="repeater hidden" role="dialog" aria-label="Intruder">
+    <div class="rp-panel">
+      <div class="rp-head">
+        <span class="rp-title">Intruder</span>
+        <span class="rp-sub">Fire a wordlist at the FUZZ position. Noisy.</span>
+        <button id="in-close" class="rp-close" type="button" aria-label="Close">×</button>
+      </div>
+      <div class="in-body">
+        <div class="rp-row">
+          <input id="in-url" type="text" placeholder="https://target/FUZZ" spellcheck="false" aria-label="URL with FUZZ" />
+          <button id="in-run" type="button">Run</button>
+        </div>
+        <label class="rp-label">Words (one per line, optional)</label>
+        <textarea id="in-words" class="rp-area" spellcheck="false" rows="3"
+          placeholder="Leave empty to use the built-in list of ~240 common paths. Put FUZZ in the URL above to mark where each word goes."></textarea>
+        <div id="in-status" class="rp-status"></div>
+        <div id="in-results" class="in-results"></div>
+      </div>
+    </div>
+  </div>
+
   <script src="/app.js"></script>
 </body>
 </html>

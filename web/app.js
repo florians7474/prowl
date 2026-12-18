@@ -63,6 +63,16 @@ let owaspMeta = {};
 let grouped = {};        // cid -> { category, findings }
 let selected = null;     // currently open category id
 let CAPS = new Set();    // "finding_type|attack_id" that can be tested live
+let INTRUDER_OK = false; // whether ffuf is installed (gates the Intruder button)
+
+async function loadIntruderAvailable() {
+  try {
+    const res = await fetch("/api/intruder-available");
+    INTRUDER_OK = !!(await res.json()).available;
+  } catch (e) {
+    INTRUDER_OK = false;
+  }
+}
 
 async function loadCapabilities() {
   try {
@@ -388,7 +398,7 @@ document.getElementById("repeater").addEventListener("click", (e) => {
   if (e.target.id === "repeater") closeRepeater(); // click the backdrop to close
 });
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape") closeRepeater();
+  if (e.key === "Escape") { closeRepeater(); closeIntruder(); }
 });
 
 function renderSummary(data) {
@@ -414,7 +424,93 @@ function renderSummary(data) {
     }
     summaryEl.appendChild(chips);
   }
+
+  // Intruder entry point: fuzz for hidden paths on this host.
+  if (INTRUDER_OK) {
+    let origin = "";
+    try { origin = new URL(t.final_url || t.url).origin; } catch (e) { origin = ""; }
+    if (origin) {
+      const fuzzBtn = el("button", "intruder-open", "Fuzz for hidden paths");
+      fuzzBtn.type = "button";
+      fuzzBtn.addEventListener("click", () => openIntruder(origin + "/FUZZ"));
+      summaryEl.appendChild(fuzzBtn);
+    }
+  }
 }
+
+// ---- Intruder ----
+
+function openIntruder(url) {
+  document.getElementById("in-url").value = url || "";
+  document.getElementById("in-words").value = "";
+  document.getElementById("in-status").textContent = "";
+  document.getElementById("in-status").className = "rp-status";
+  document.getElementById("in-results").innerHTML = "";
+  document.getElementById("intruder").classList.remove("hidden");
+}
+
+function closeIntruder() {
+  document.getElementById("intruder").classList.add("hidden");
+}
+
+async function runIntruder() {
+  const btn = document.getElementById("in-run");
+  const st = document.getElementById("in-status");
+  const box = document.getElementById("in-results");
+  btn.disabled = true;
+  btn.textContent = "Running…";
+  st.textContent = "Fuzzing… this fires many requests and can take a minute.";
+  st.className = "rp-status";
+  box.innerHTML = "";
+  try {
+    const res = await fetch("/api/intrude", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        url: document.getElementById("in-url").value.trim(),
+        words: document.getElementById("in-words").value,
+      }),
+    });
+    const data = await res.json();
+    if (!data.ok) {
+      st.textContent = data.error || "Fuzzing failed.";
+      st.classList.add("err");
+      return;
+    }
+    st.textContent = `Tried ${data.tried} payloads · ${data.hits.length} hit(s) that stand out.`;
+    if (!data.hits.length) {
+      box.appendChild(el("div", "in-empty", "Nothing stood out. Try a bigger wordlist, or a different FUZZ position."));
+      return;
+    }
+    const table = el("div", "in-table");
+    const head = el("div", "in-hit in-hit-head");
+    head.appendChild(el("span", "in-payload", "Payload"));
+    head.appendChild(el("span", "in-code", "Status"));
+    head.appendChild(el("span", "in-size", "Size"));
+    table.appendChild(head);
+    for (const h of data.hits) {
+      const row = el("div", "in-hit");
+      const cls = h.status >= 500 ? "s5" : h.status >= 400 ? "s4" : h.status >= 300 ? "s3" : "s2";
+      row.appendChild(el("span", "in-payload", h.payload));
+      row.appendChild(el("span", "in-code " + cls, String(h.status)));
+      row.appendChild(el("span", "in-size", String(h.length)));
+      table.appendChild(row);
+    }
+    box.appendChild(table);
+  } catch (err) {
+    st.textContent = "Could not reach the engine: " + err.message;
+    st.classList.add("err");
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Run";
+  }
+}
+
+document.getElementById("in-close").addEventListener("click", closeIntruder);
+document.getElementById("in-run").addEventListener("click", runIntruder);
+document.getElementById("intruder").addEventListener("click", (e) => {
+  if (e.target.id === "intruder") closeIntruder();
+});
 
 form.addEventListener("submit", async (e) => {
   e.preventDefault();
@@ -456,3 +552,4 @@ form.addEventListener("submit", async (e) => {
 
 loadCatalog();
 loadCapabilities();
+loadIntruderAvailable();

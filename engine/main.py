@@ -18,7 +18,7 @@ from pydantic import BaseModel
 import os
 
 from analyzer import analyze, OWASP
-from tools import available as tools_available, TOOL_BINARIES
+from tools import available as tools_available, TOOL_BINARIES, ffuf_fuzz, which
 from runners import run_test, runnable_now
 from repeater import send_request
 
@@ -108,6 +108,23 @@ class RepeatRequest(BaseModel):
 def api_repeat(req: RepeatRequest):
     """Send one hand-edited request (the Repeater) and return the raw response."""
     return send_request(req.method, req.url, req.headers, req.body)
+
+
+class IntrudeRequest(BaseModel):
+    url: str = ""
+    words: str = ""
+
+
+@app.post("/api/intrude")
+def api_intrude(req: IntrudeRequest):
+    """Fuzz one FUZZ-marked position with ffuf (the Intruder) and return the hits."""
+    return ffuf_fuzz((req.url or "").strip(), req.words or "")
+
+
+@app.get("/api/intruder-available")
+def intruder_available():
+    """Whether ffuf is installed, so the UI only offers the Intruder when it can run."""
+    return {"available": bool(which("ffuf"))}
 
 
 @app.get("/")

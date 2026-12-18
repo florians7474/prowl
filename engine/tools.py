@@ -230,3 +230,70 @@ def nuclei_replay(template_id, target, timeout=120):
         timeout=timeout,
     )
     return _parse_nuclei_jsonl(out, target)
+
+
+_WORDLIST_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                             "catalog", "wordlists")
+
+
+def ffuf_fuzz(url, words_text="", timeout=150, max_words=2000):
+    """Fuzz one position (marked FUZZ) in a URL with ffuf: the Intruder.
+
+    Fires a wordlist at the FUZZ keyword and returns the responses that stand out
+    (by status and size), with wildcard/catch-all responses auto-calibrated out.
+    Uses the user's pasted words when given, otherwise the built-in list.
+    """
+    if not which("ffuf"):
+        return {"ok": False, "error": "ffuf is not installed in this engine."}
+    if "FUZZ" not in (url or ""):
+        return {"ok": False, "error": "The URL must contain the FUZZ keyword to mark where to fuzz."}
+
+    tmp_wl = None
+    if words_text and words_text.strip():
+        words = [w.strip() for w in words_text.splitlines() if w.strip()][:max_words]
+        if not words:
+            return {"ok": False, "error": "No words to fuzz with."}
+        tmp_wl = tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False, encoding="utf-8")
+        tmp_wl.write("\n".join(words))
+        tmp_wl.close()
+        wordlist, count = tmp_wl.name, len(words)
+    else:
+        wordlist = os.path.join(_WORDLIST_DIR, "common.txt")
+        try:
+            with open(wordlist, encoding="utf-8") as fh:
+                count = sum(1 for _ in fh)
+        except OSError:
+            return {"ok": False, "error": "Built-in wordlist is missing."}
+
+    out = tempfile.NamedTemporaryFile("w", suffix=".json", delete=False)
+    out.close()
+    try:
+        _run(
+            ["ffuf", "-u", url, "-w", wordlist, "-ac",
+             "-mc", "200,204,301,302,307,308,401,403,405,500",
+             "-t", "40", "-timeout", "8", "-s", "-of", "json", "-o", out.name],
+            timeout=timeout,
+        )
+        try:
+            with open(out.name, encoding="utf-8") as fh:
+                data = json.load(fh)
+        except (OSError, json.JSONDecodeError):
+            data = {}
+        hits = []
+        for r in data.get("results", []):
+            hits.append({
+                "payload": (r.get("input") or {}).get("FUZZ", ""),
+                "status": r.get("status"),
+                "length": r.get("length"),
+                "words": r.get("words"),
+                "lines": r.get("lines"),
+                "url": r.get("url", ""),
+            })
+        hits.sort(key=lambda h: (h["status"] or 999, -(h["length"] or 0)))
+        return {"ok": True, "tried": count, "hits": hits}
+    finally:
+        for p in filter(None, (tmp_wl.name if tmp_wl else None, out.name)):
+            try:
+                os.unlink(p)
+            except OSError:
+                pass
