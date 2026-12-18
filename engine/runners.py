@@ -17,6 +17,7 @@ Verdicts:
 from __future__ import annotations
 
 import contextvars
+import json
 import re
 import shlex
 import uuid
@@ -227,6 +228,58 @@ GUIDANCE = {
             "fr": ("À chaque requête, vérifiez côté serveur que l'utilisateur connecté est autorisé "
                    "pour cette ressource précise. Refusez par défaut et comparez le propriétaire de "
                    "l'enregistrement à la session, au lieu de vous fier au seul login."),
+        },
+    },
+    "wp_version": {
+        "severity": "Low",
+        "impact": {
+            "en": ("A WordPress version on show tells an attacker exactly which public exploits "
+                   "to reach for; an out-of-date core often has ready-made ones."),
+            "fr": ("Une version de WordPress affichée indique à un attaquant exactement quels exploits "
+                   "publics utiliser ; un cœur obsolète en a souvent de tout prêts."),
+        },
+        "fix": {
+            "en": "Keep WordPress core up to date and hide the version (remove the generator meta tag and readme.html).",
+            "fr": "Gardez le cœur de WordPress à jour et masquez la version (retirez la balise meta generator et readme.html).",
+        },
+    },
+    "wp_plugins": {
+        "severity": "Medium",
+        "impact": {
+            "en": ("Plugins and themes are the usual way into a WordPress site. Knowing which ones and "
+                   "which versions are installed lets an attacker look up a matching exploit."),
+            "fr": ("Les extensions et thèmes sont la porte d'entrée habituelle d'un site WordPress. Savoir "
+                   "lesquels et quelles versions sont installés permet à un attaquant de trouver l'exploit correspondant."),
+        },
+        "fix": {
+            "en": "Keep every plugin and theme updated, remove unused ones, and block access to readme/version files.",
+            "fr": "Gardez chaque extension et thème à jour, supprimez ceux qui ne servent pas, et bloquez l'accès aux fichiers readme/version.",
+        },
+    },
+    "wp_users": {
+        "severity": "Medium",
+        "impact": {
+            "en": ("Valid usernames are half of a login. Once an attacker has real accounts, a password "
+                   "guessing attack on the login page becomes practical."),
+            "fr": ("Des noms d'utilisateur valides, c'est la moitié d'un login. Avec de vrais comptes, une "
+                   "attaque par devinette de mot de passe sur la page de connexion devient réaliste."),
+        },
+        "fix": {
+            "en": "Block user enumeration: disable the REST users endpoint, stop author-archive redirects, and use login names that differ from display names.",
+            "fr": "Bloquez l'énumération : désactivez l'endpoint REST des utilisateurs, stoppez les redirections d'archives d'auteur, et utilisez des identifiants différents des noms affichés.",
+        },
+    },
+    "wp_bruteforce": {
+        "severity": "High",
+        "impact": {
+            "en": ("With no limit on login attempts, an attacker can guess passwords at machine speed "
+                   "until one works and take over the site."),
+            "fr": ("Sans limite sur les tentatives de connexion, un attaquant peut deviner les mots de passe "
+                   "à la vitesse d'une machine jusqu'à en trouver un, et prendre le contrôle du site."),
+        },
+        "fix": {
+            "en": "Rate-limit and lock the login page, require strong passwords, and add two-factor or a login firewall plugin.",
+            "fr": "Limitez et verrouillez la page de connexion, imposez des mots de passe forts, et ajoutez une double authentification ou un pare-feu de connexion.",
         },
     },
     "upload": {
@@ -941,6 +994,209 @@ def malicious_upload(url, probe=None):
         "Tried: " + "; ".join(tried))
 
 
+# ---- WordPress-specific checks ----
+
+def _wp_base(url, probe):
+    base = (probe or {}).get("base") or url or ""
+    return base.rstrip("/")
+
+
+def wp_user_enum(url, probe=None):
+    lang = (probe or {}).get("_lang", "en")
+    base = _wp_base(url, probe)
+    users = []
+    seen = set()
+
+    def add(name):
+        name = (name or "").strip()
+        if name and name.lower() not in seen:
+            seen.add(name.lower())
+            users.append(name)
+
+    # 1) REST API — the quickest, if it is left open
+    try:
+        r = requests.get(base + "/wp-json/wp/v2/users", timeout=15, headers=_hdrs())
+        if r.status_code == 200 and "application/json" in r.headers.get("content-type", ""):
+            for u in (json.loads(r.text) or []):
+                if isinstance(u, dict):
+                    add(u.get("slug") or u.get("name"))
+    except (requests.RequestException, ValueError):
+        pass
+
+    # 2) Author archives — /?author=N redirects to /author/<login>/
+    for n in range(1, 7):
+        try:
+            r = requests.get(base + "/?author=%d" % n, timeout=12, headers=_hdrs(), allow_redirects=True)
+        except requests.RequestException:
+            continue
+        m = re.search(r"/author/([^/]+)/", str(r.url)) or re.search(r"/author/([^/\"']+)", r.text or "")
+        if m:
+            add(m.group(1))
+
+    if users:
+        return _result("present",
+            L(lang,
+              "WordPress leaked these usernames: " + ", ".join(users[:20]) + ". These are real accounts an "
+              "attacker can target on the login page.",
+              "WordPress a divulgué ces noms d'utilisateur : " + ", ".join(users[:20]) + ". Ce sont de vrais "
+              "comptes qu'un attaquant peut viser sur la page de connexion."),
+            "Usernames found: " + ", ".join(users),
+            **G(lang, "wp_users"))
+    return _result("not_present",
+        L(lang, "No usernames came back from the REST API or author archives, so enumeration looks blocked here.",
+                "Ni l'API REST ni les archives d'auteur n'ont renvoyé de nom d'utilisateur : l'énumération semble bloquée ici."))
+
+
+def wp_plugin_theme_enum(url, probe=None):
+    lang = (probe or {}).get("_lang", "en")
+    base = _wp_base(url, probe)
+    try:
+        home = requests.get(base + "/", timeout=15, headers=_hdrs())
+        html = home.text or ""
+    except requests.RequestException as exc:
+        return _result("error", L(lang, "The page could not be fetched.", "La page n'a pas pu être récupérée."), str(exc))
+
+    plugins = sorted(set(re.findall(r"/wp-content/plugins/([a-z0-9][a-z0-9_-]+)/", html, re.I)))
+    themes = sorted(set(re.findall(r"/wp-content/themes/([a-z0-9][a-z0-9_-]+)/", html, re.I)))
+
+    def version_of(kind, name):
+        for fn in ("readme.txt", "README.txt"):
+            try:
+                r = requests.get(base + "/wp-content/%s/%s/%s" % (kind, name, fn), timeout=10, headers=_hdrs())
+                if r.status_code == 200:
+                    m = re.search(r"Stable tag:\s*([0-9][\w.\-]*)", r.text or "", re.I) or \
+                        re.search(r"Version:\s*([0-9][\w.\-]*)", r.text or "", re.I)
+                    if m:
+                        return m.group(1)
+            except requests.RequestException:
+                pass
+        return ""
+
+    items = []
+    for name in plugins[:15]:
+        v = version_of("plugins", name)
+        items.append("plugin:" + name + (" " + v if v else ""))
+    for name in themes[:8]:
+        v = version_of("themes", name)
+        items.append("theme:" + name + (" " + v if v else ""))
+
+    if items:
+        return _result("present",
+            L(lang,
+              "Installed add-ons are visible: " + ", ".join(items[:20]) + ". Each name and version is a lead an "
+              "attacker checks against known plugin/theme exploits.",
+              "Les composants installés sont visibles : " + ", ".join(items[:20]) + ". Chaque nom et version est "
+              "une piste qu'un attaquant recoupe avec les exploits connus d'extensions/thèmes."),
+            "Found: " + "; ".join(items),
+            **G(lang, "wp_plugins"))
+    return _result("not_present",
+        L(lang, "No plugin or theme paths were exposed in the homepage HTML.",
+                "Aucun chemin d'extension ou de thème n'était exposé dans le HTML de la page d'accueil."))
+
+
+# A recent-ish WordPress core, to flag an obviously old version.
+_WP_RECENT = (6, 4)
+
+
+def wp_version_cve(url, probe=None):
+    lang = (probe or {}).get("_lang", "en")
+    base = _wp_base(url, probe)
+    version = (probe or {}).get("version") or ""
+    if not version:
+        for path, rx in (("/readme.html", r"Version\s+([0-9][\d.]+)"),
+                         ("/", r'content="WordPress\s+([0-9][\d.]+)"'),
+                         ("/feed/", r"v=([0-9][\d.]+)")):
+            try:
+                r = requests.get(base + path, timeout=12, headers=_hdrs())
+                m = re.search(rx, r.text or "", re.I)
+                if m:
+                    version = m.group(1)
+                    break
+            except requests.RequestException:
+                pass
+    if not version:
+        return _result("inconclusive",
+            L(lang, "The WordPress version is not disclosed, so it can't be matched to known issues from here.",
+                    "La version de WordPress n'est pas divulguée, impossible de la recouper avec des failles connues ici."))
+
+    try:
+        major = tuple(int(x) for x in version.split(".")[:2])
+    except ValueError:
+        major = None
+    old = bool(major and major < _WP_RECENT)
+    note_en = (" This is well behind current WordPress, so it is likely affected by several publicly documented "
+               "core vulnerabilities." if old else " Check it against a vulnerability database (WPScan / wpvulndb) for exact CVEs.")
+    note_fr = (" C'est largement en retard sur la version actuelle de WordPress, il est donc probablement affecté par "
+               "plusieurs vulnérabilités du cœur publiquement documentées." if old else
+               " Recoupez-la avec une base de vulnérabilités (WPScan / wpvulndb) pour les CVE exactes.")
+    return _result("present",
+        L(lang,
+          "WordPress core version " + version + " is publicly disclosed." + note_en,
+          "La version " + version + " du cœur WordPress est divulguée publiquement." + note_fr),
+        "Detected WordPress version: " + version,
+        **(dict(G(lang, "wp_version"), severity="Medium") if old else G(lang, "wp_version")))
+
+
+_WP_PASSWORDS = ["admin", "password", "123456", "admin123", "wordpress", "letmein", "changeme"]
+
+
+def wp_login_bruteforce(url, probe=None):
+    lang = (probe or {}).get("_lang", "en")
+    base = _wp_base(url, probe)
+    login = base + "/wp-login.php"
+    users = [u for u in ((probe or {}).get("users") or []) if u] or ["admin"]
+
+    attempts, locked, success = 0, False, None
+    for user in users[:3]:
+        pw_list = _WP_PASSWORDS + [user, user + "123"]
+        for pw in pw_list[:8]:
+            s = requests.Session()
+            s.cookies.set("wordpress_test_cookie", "WP Cookie check")
+            data = {"log": user, "pwd": pw, "wp-submit": "Log In",
+                    "redirect_to": base + "/wp-admin/", "testcookie": "1"}
+            try:
+                r = s.post(login, data=data, timeout=15, headers=_hdrs(), allow_redirects=False)
+            except requests.RequestException:
+                continue
+            attempts += 1
+            set_cookie = " ".join(v for k, v in r.headers.items() if k.lower() == "set-cookie")
+            body = r.text or ""
+            if "wordpress_logged_in" in set_cookie:
+                success = (user, pw)
+                break
+            if re.search(r"too many|locked|rate limit|try again later|trop de tentatives|verrouill", body, re.I):
+                locked = True
+                break
+        if success or locked:
+            break
+
+    if success:
+        u, pw = success
+        return _result("present",
+            L(lang,
+              "The login accepted real credentials: " + u + " / " + pw + ". The site can be taken over.",
+              "La connexion a accepté de vrais identifiants : " + u + " / " + pw + ". Le site peut être pris en main."),
+            "Working credentials: %s / %s (after %d attempts)" % (u, pw, attempts),
+            reproduce=_repro(["curl", "-i", "--data",
+                              "log=%s&pwd=%s&wp-submit=Log+In" % (u, pw), login]),
+            **dict(G(lang, "wp_bruteforce"), severity="Critical"))
+    if locked:
+        return _result("not_present",
+            L(lang,
+              "The login started blocking repeated attempts, so brute force is rate-limited here.",
+              "La connexion a commencé à bloquer les tentatives répétées : le brute force est limité ici."),
+            "Lockout/rate-limit triggered after %d attempts." % attempts)
+    return _result("present",
+        L(lang,
+          "The login took " + str(attempts) + " wrong passwords in a row without any lockout or rate limit. No "
+          "credentials guessed from the short list, but nothing stops an attacker trying at machine speed.",
+          "La connexion a encaissé " + str(attempts) + " mauvais mots de passe d'affilée sans aucun verrouillage ni "
+          "limitation. Aucun identifiant deviné dans la courte liste, mais rien n'empêche un attaquant d'essayer à la "
+          "vitesse d'une machine."),
+        "%d attempts, no lockout, no weak default matched." % attempts,
+        **dict(G(lang, "wp_bruteforce"), severity="Medium"))
+
+
 # ---- default / weak credential check on a login form ----
 
 USER_HINT = re.compile(r"user|login|email|name|uid|account", re.I)
@@ -1566,6 +1822,10 @@ RUNNERS = {
     ("query_param", "authz_check"): authz_check,
     ("file_upload", "upload_type_check"): upload_type_check,
     ("file_upload", "malicious_upload"): malicious_upload,
+    ("wordpress", "user_enum"): wp_user_enum,
+    ("wordpress", "plugin_theme_enum"): wp_plugin_theme_enum,
+    ("wordpress", "version_cve_lookup"): wp_version_cve,
+    ("wordpress", "login_bruteforce"): wp_login_bruteforce,
     ("form", "xss_fields"): form_xss,
     ("form", "field_mapping"): field_mapping,
     ("login_form", "username_enumeration"): username_enumeration,
@@ -1588,6 +1848,10 @@ def runnable_now():
         ("query_param", "authz_check"),
         ("file_upload", "upload_type_check"),
         ("file_upload", "malicious_upload"),
+        ("wordpress", "user_enum"),
+        ("wordpress", "plugin_theme_enum"),
+        ("wordpress", "version_cve_lookup"),
+        ("wordpress", "login_bruteforce"),
         ("form", "xss_fields"),
         ("form", "field_mapping"),
         ("login_form", "username_enumeration"),

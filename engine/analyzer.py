@@ -359,6 +359,7 @@ def analyze(target_url: str, auth=None) -> dict:
                 description_fr="WordPress porte sa propre famille de faiblesses : extensions et thèmes vulnérables, énumération d'utilisateurs et une page de connexion connue.",
                 evidence="WordPress markers found in the page." + (f" Version {wp_version}." if wp_version else ""),
                 attacks=_attacks_for("wordpress"),
+                probe={"base": final_url, "version": wp_version or ""},
             )
         )
         # Light, targeted probe for the well-known admin login.
