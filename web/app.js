@@ -1063,42 +1063,9 @@ async function clearCapture() {
   capEl("cap-empty").hidden = false;
 }
 
-function downloadLauncher(osType) {
-  const host = capEl("cap-host").textContent || "127.0.0.1";
-  const port = capEl("cap-port").textContent || "8888";
-  let name, content, mime;
-  if (osType === "win") {
-    name = "prowl-capture.bat";
-    content = "@echo off\r\n" +
-      "rem Opens a separate Chrome window routed through Prowl's capture proxy.\r\n" +
-      "rem Its own profile keeps your normal Chrome and logins untouched.\r\n" +
-      'start "" chrome.exe --proxy-server="' + host + ":" + port + '"' +
-      ' --user-data-dir="%TEMP%\\prowl-capture-profile" about:blank\r\n';
-    mime = "application/octet-stream";
-  } else {
-    name = "prowl-capture.command";
-    content = "#!/bin/bash\n" +
-      "# Opens a separate Chrome window routed through Prowl's capture proxy.\n" +
-      'open -na "Google Chrome" --args --proxy-server="' + host + ":" + port + '"' +
-      ' --user-data-dir="/tmp/prowl-capture-profile"\n';
-    mime = "application/octet-stream";
-  }
-  const blob = new Blob([content], { type: mime });
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = name;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-}
-
 (function wireCapture() {
   const open = capEl("capture-open");
   if (!open) return;
-  const lw = capEl("cap-launch-win");
-  const lm = capEl("cap-launch-mac");
-  if (lw) lw.addEventListener("click", () => downloadLauncher("win"));
-  if (lm) lm.addEventListener("click", () => downloadLauncher("mac"));
   open.addEventListener("click", openCapture);
   capEl("cap-close").addEventListener("click", closeCapture);
   capEl("cap-power").addEventListener("click", toggleCapturePower);
