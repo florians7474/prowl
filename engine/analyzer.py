@@ -121,7 +121,9 @@ def _attacks_for(ftype):
 
 def _session(auth=None):
     s = requests.Session()
-    s.headers.update({"User-Agent": USER_AGENT, "Accept": "*/*"})
+    # Accept-Encoding: identity keeps the server from gzipping responses, so the
+    # raw body we read is always plain HTML we can parse.
+    s.headers.update({"User-Agent": USER_AGENT, "Accept": "*/*", "Accept-Encoding": "identity"})
     auth = auth or {}
     cookie = (auth.get("cookie") or "").strip()
     if cookie:
@@ -137,7 +139,17 @@ def _get(sess, url, method="GET"):
         r = sess.request(method, url, timeout=TIMEOUT, allow_redirects=True, stream=True)
         body = ""
         if method == "GET":
-            raw = r.raw.read(MAX_BODY, decode_content=True) or b""
+            # iter_content lets requests handle any content-encoding for us, so a
+            # gzipped page is decoded to real HTML instead of unreadable bytes.
+            chunks, total = [], 0
+            for chunk in r.iter_content(8192):
+                if not chunk:
+                    continue
+                chunks.append(chunk)
+                total += len(chunk)
+                if total >= MAX_BODY:
+                    break
+            raw = b"".join(chunks)[:MAX_BODY]
             body = raw.decode(r.encoding or "utf-8", errors="replace")
         r.close()
         return r, body
