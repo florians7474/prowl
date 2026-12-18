@@ -994,6 +994,59 @@ def malicious_upload(url, probe=None):
         "Tried: " + "; ".join(tried))
 
 
+# ---- CVE cross-reference (NVD) ----
+
+def _cvss_to_sev(score):
+    if score is None:
+        return ""
+    if score >= 9:
+        return "Critical"
+    if score >= 7:
+        return "High"
+    if score >= 4:
+        return "Medium"
+    return "Low"
+
+
+def _cve_lookup(vendor, product, version, limit=6, timeout=25):
+    """Cross-reference a product version against the NVD CVE database. Returns
+    {total, top:[{id, score, severity, summary, core}]} or None on failure."""
+    from urllib.parse import quote
+    cpe = f"cpe:2.3:a:{vendor}:{product}:{version}:*:*:*:*:*:*:*"
+    url = ("https://services.nvd.nist.gov/rest/json/cves/2.0?cpeName="
+           + quote(cpe) + "&resultsPerPage=40")
+    try:
+        r = requests.get(url, timeout=timeout, headers={"User-Agent": UA})
+        if r.status_code != 200:
+            return None
+        data = json.loads(r.text)
+    except (requests.RequestException, ValueError):
+        return None
+
+    items = []
+    for v in data.get("vulnerabilities", []):
+        c = v.get("cve", {})
+        desc = ""
+        for d in c.get("descriptions", []):
+            if d.get("lang") == "en":
+                desc = d.get("value", "")
+                break
+        score, sev = None, ""
+        metrics = c.get("metrics", {})
+        for k in ("cvssMetricV31", "cvssMetricV30", "cvssMetricV2"):
+            if metrics.get(k):
+                cd = metrics[k][0]
+                score = cd.get("cvssData", {}).get("baseScore")
+                sev = (cd.get("cvssData", {}).get("baseSeverity")
+                       or cd.get("baseSeverity") or _cvss_to_sev(score))
+                break
+        items.append({"id": c.get("id"), "score": score, "severity": sev,
+                      "summary": desc[:160]})
+    # highest CVSS first, so the most dangerous issues lead
+    items.sort(key=lambda x: (x["score"] is None, -(x["score"] or 0)))
+    return {"total": data.get("totalResults", len(items)), "top": items[:limit]}
+
+
 # ---- WordPress-specific checks ----
 
 def _wp_base(url, probe):
@@ -1123,18 +1176,52 @@ def wp_version_cve(url, probe=None):
         major = tuple(int(x) for x in version.split(".")[:2])
     except ValueError:
         major = None
-    old = bool(major and major < _WP_RECENT)
-    note_en = (" This is well behind current WordPress, so it is likely affected by several publicly documented "
-               "core vulnerabilities." if old else " Check it against a vulnerability database (WPScan / wpvulndb) for exact CVEs.")
-    note_fr = (" C'est largement en retard sur la version actuelle de WordPress, il est donc probablement affecté par "
-               "plusieurs vulnérabilités du cœur publiquement documentées." if old else
-               " Recoupez-la avec une base de vulnérabilités (WPScan / wpvulndb) pour les CVE exactes.")
+    # WordPress is in the 6.x line; a 7.x+ "version" is almost certainly spoofed.
+    masked = bool(major and major[0] >= 7)
+
+    cves = _cve_lookup("wordpress", "wordpress", version)
+    if cves is None:
+        return _result("present",
+            L(lang,
+              "WordPress version " + version + " is publicly disclosed, but the CVE database could not be reached "
+              "to list exact vulnerabilities. Try again, or check WPScan / wpvulndb.",
+              "La version " + version + " de WordPress est divulguée, mais la base CVE n'a pas pu être jointe pour "
+              "lister les vulnérabilités exactes. Réessayez, ou consultez WPScan / wpvulndb."),
+            "Detected version: " + version + " (CVE lookup unavailable)",
+            **G(lang, "wp_version"))
+
+    top = cves.get("top", [])
+    total = cves.get("total", 0)
+    mask_note_en = (" Note: WordPress has no 7.x line, so this version string is probably masked or fake — the match "
+                    "below may not reflect the real core version." if masked else "")
+    mask_note_fr = (" Note : WordPress n'a pas de branche 7.x, cette version est donc probablement masquée ou fausse — "
+                    "le recoupement ci-dessous peut ne pas refléter la vraie version du cœur." if masked else "")
+
+    if not top:
+        return _result("present",
+            L(lang,
+              "WordPress version " + version + " is disclosed, but no CVE in NVD matched this exact version." + mask_note_en,
+              "La version " + version + " de WordPress est divulguée, mais aucune CVE de NVD ne correspond à cette "
+              "version exacte." + mask_note_fr),
+            "Detected version: " + version + " — 0 NVD matches",
+            **G(lang, "wp_version"))
+
+    overall = _cvss_to_sev(top[0]["score"]) or "Medium"
+
+    lines = []
+    for it in top:
+        sc = ("CVSS %.1f" % it["score"]) if it["score"] is not None else "CVSS n/a"
+        lines.append("%s (%s): %s" % (it["id"], sc, it["summary"]))
+    listing = "\n".join(lines)
+
     return _result("present",
         L(lang,
-          "WordPress core version " + version + " is publicly disclosed." + note_en,
-          "La version " + version + " du cœur WordPress est divulguée publiquement." + note_fr),
-        "Detected WordPress version: " + version,
-        **(dict(G(lang, "wp_version"), severity="Medium") if old else G(lang, "wp_version")))
+          "NVD lists %d known vulnerabilities referencing WordPress %s. The most severe found:\n%s%s"
+          % (total, version, listing, mask_note_en),
+          "NVD recense %d vulnérabilités connues liées à WordPress %s. Les plus sévères trouvées :\n%s%s"
+          % (total, version, listing, mask_note_fr)),
+        "Version %s · %d NVD matches · top CVE: %s" % (version, total, top[0]["id"]),
+        **dict(G(lang, "wp_version"), severity=overall))
 
 
 _WP_PASSWORDS = ["admin", "password", "123456", "admin123", "wordpress", "letmein", "changeme"]
