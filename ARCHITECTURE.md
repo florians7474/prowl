@@ -260,7 +260,21 @@ user sees, then the real capability wired in behind each door.
    open), then run the guided checks that fit them: broken object-level authorization,
    excessive data exposure, injection through API parameters, and auth weaknesses. This needs
    engine work, not just a catalog entry, and it is the modern surface Burp pushes hardest.
-20. **Later.** An authorization gate before active tests, live interception (mitmproxy), and
+20. **AI feature testing, LLM (idea).** More and more web apps embed an LLM (a chatbot, an
+   AI search, an assistant), a surface no web-testing tool guides today. Phase 1 detects that
+   the target exposes an LLM-backed feature; Phase 2 then offers guided attacks, ordered by
+   noise like everything else, under an OWASP LLM Top 10 category. Black-box testable attacks,
+   the ones that make sense against a deployed app:
+   - **Prompt injection**, direct and indirect (the top LLM risk).
+   - **System prompt leakage** (extracting the hidden instructions).
+   - **Jailbreaking** (bypassing the model's safety and policy).
+   - **Sensitive information disclosure** through the chatbot.
+   - **Insecure output handling**: the model's output flowing into XSS, SQL injection or a
+     command, which reuses the existing runners directly.
+   - **Excessive agency**: abusing any tools or APIs the model can call.
+   Out of scope here because they are not black-box testable against a deployed app: training
+   data poisoning, model supply chain, and vector/RAG risks, which belong to build time.
+21. **Later.** An authorization gate before active tests, live interception (mitmproxy), and
    the known-vulnerability cross-reference by detected version.
 
 ### Implementation notes
