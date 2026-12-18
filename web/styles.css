@@ -814,3 +814,5 @@ body {
   .cap-bodywrap { flex-direction: column; }
   .cap-detail { width: auto; border-left: none; border-top: 1px solid var(--border); }
 }
+/* Ensure the hidden attribute wins over display:flex on these blocks */
+.cap-controls[hidden], .cap-bodywrap[hidden], .cap-modes[hidden] { display: none !important; }
