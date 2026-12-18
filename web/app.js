@@ -846,6 +846,8 @@ let CAP_MODE = "observe";
 let CAP_POLL = null;
 const CAP_ROWS = {};          // id -> <tr>
 let CAP_SELECTED = null;
+let CAP_FILTER = "";
+let CAP_HIDE_TUNNELS = false;
 
 function capEl(id) { return document.getElementById(id); }
 
@@ -952,9 +954,29 @@ function renderCapFlows(flows) {
       CAP_ROWS[f.id] = tr;
       tbody.insertBefore(tr, tbody.firstChild);
     }
+    tr._flow = f;
     updateCapRow(tr, f);
+    applyRowFilter(tr);
   }
   capEl("cap-empty").hidden = Object.keys(CAP_ROWS).length > 0;
+}
+
+function applyRowFilter(tr) {
+  const f = tr._flow;
+  if (!f) return;
+  const q = (CAP_FILTER || "").toLowerCase();
+  const isTunnel = f.state === "tunnel";
+  let show = true;
+  if (CAP_HIDE_TUNNELS && isTunnel) show = false;
+  if (show && q) {
+    const hay = ((f.host || "") + " " + (f.path || "") + " " + (f.method || "")).toLowerCase();
+    show = hay.indexOf(q) !== -1;
+  }
+  tr.style.display = show ? "" : "none";
+}
+
+function applyCapFilter() {
+  for (const id in CAP_ROWS) applyRowFilter(CAP_ROWS[id]);
 }
 
 function updateCapRow(tr, f) {
@@ -1072,6 +1094,10 @@ async function clearCapture() {
   capEl("cap-clear").addEventListener("click", clearCapture);
   document.querySelectorAll(".cap-mode").forEach((b) =>
     b.addEventListener("click", () => setCaptureMode(b.getAttribute("data-mode"))));
+  const filt = capEl("cap-filter");
+  if (filt) filt.addEventListener("input", () => { CAP_FILTER = filt.value; applyCapFilter(); });
+  const hide = capEl("cap-hide-tunnels");
+  if (hide) hide.addEventListener("change", () => { CAP_HIDE_TUNNELS = hide.checked; applyCapFilter(); });
   capEl("cap-copy").addEventListener("click", () => {
     const text = (capEl("cap-host").textContent) + ":" + (capEl("cap-port").textContent);
     try { navigator.clipboard.writeText(text); } catch (e) {}
