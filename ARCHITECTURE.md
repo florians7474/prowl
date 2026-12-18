@@ -47,7 +47,8 @@ Target
 Finding                          (one "door" discovered in Phase 1)
   owasp_category                 (A01..A10, 2025)
   entry_point                    (the form / parameter / endpoint / cookie)
-  description                    (plain-language "why this is worth testing")
+  title / description            (+ French variants; the UI picks by language)
+  probe                          (structured input a Phase 2 runner needs: form fields, method, action)
   attacks[]                      (ordered checklist, basic -> advanced)
 
 Attack                           (one step in a checklist)
@@ -55,7 +56,14 @@ Attack                           (one step in a checklist)
   noise_level                    (silent | moderate | noisy)
   explanation                    (what it does and why a pentester runs it)
   runner                         (which engine module / tool executes it)
-  result                         (after testing: present | not_present | inconclusive, + plain-language reasoning)
+  result                         (after testing: a verdict + plain-language reasoning)
+
+Verdict                          (what a runner returns, in the chosen language)
+  verdict                        (present | not_present | inconclusive | info | unsupported | error)
+  summary                        (plain-language what happened)
+  severity / impact / fix        (on a confirmed finding: how bad, what it allows, how to fix)
+  reproduce / explain            (the exact command to run by hand, and what it does)
+  evidence                       (the raw tool log, kept as the tool emitted it)
 ```
 
 Two product rules are baked into this model:
@@ -67,7 +75,8 @@ Two product rules are baked into this model:
 
 | Phase / function | Burp equivalent | Open source brick |
 |---|---|---|
-| Interception, pause, modify, replay | Proxy + Repeater | mitmproxy |
+| Edit and replay a request | Repeater | built in (direct HTTP) |
+| Live interception, pause, modify | Proxy | mitmproxy (planned) |
 | Crawl / map entry points | Spider | Katana (+ httpx for probing) |
 | Technology fingerprinting | (manual) | Wappalyzer core / WhatWeb |
 | Find the doors (automated checks) | Scanner (paid) | Nuclei (+ OWASP ZAP headless API) |
@@ -88,8 +97,18 @@ Many of the most interesting attacks live behind a login. The engine must be abl
 
 ```
 /engine        local background process, API, tool orchestration
+  analyzer.py    Phase 1: crawl, fingerprint, map findings to OWASP
+  tools.py       the external-tool layer (webanalyze, katana, nuclei, ffuf, ...)
+  runners.py     Phase 2: one guided attack per step, returns a verdict
+  repeater.py    the Repeater: send a hand-edited request, return the raw response
+  main.py        FastAPI app and the API endpoints
 /web           single-page web interface
+  app.js         rendering and interaction
+  i18n.js        English (canonical) and French localization
+  index.html / styles.css
 /catalog       the attack catalog: OWASP categories, per-target checklists, noise levels, explanations
+  owasp.json / attacks.json / fingerprints.json
+  wordlists/     built-in wordlists for the Intruder
 /docs          design and usage docs
 ```
 
@@ -111,32 +130,32 @@ user sees, then the real capability wired in behind each door.
    Wappalyzer engine) for fingerprinting, Katana for crawling, and Nuclei for
    detection, all kept strictly within the target's own domain. Still to add here: the
    known-vulnerability cross-reference by detected version.
-3. **v3 — guided testing (in progress).** Phase 2: each checklist step can run for
-   real. A runner layer (`engine/runners.py`) performs one attack against a finding's
-   entry point and returns a plain-language verdict (present / not_present /
-   inconclusive), surfaced inline under the step. Runners wired so far: reflected-XSS
-   precondition check, cross-site scripting payload probe, SQL injection via sqlmap,
-   and a login-exposure check. The UI asks the engine which steps are runnable
-   (`/api/capabilities`) and shows a live Test button only for those; the rest stay
-   `planned`. A confirmed verdict carries plain-language guidance (severity, impact,
-   fix) rendered above a collapsible technical log.
-
-   The remaining Phase 2 milestones, in order:
-
-   1. **Prove it.** On a confirmed injection, run one extra harmless query that
-      extracts real data from the target (database name, current SQL user, row
-      counts) and surface it as proof, turning a claim into a demonstration.
-   2. **Nuclei runner.** A Test button on each Nuclei detection, replaying it on
-      demand into the same plain-language verdict — the widest coverage per line of code.
-   3. **Repeater** (mitmproxy). The intercept-and-modify core: capture a request,
-      change it by hand, replay it, read the response. Burp's Repeater, built on
-      mitmproxy, and the layer authenticated sessions later flow through.
-   4. **Intruder** (ffuf). Guided fuzzing and controlled brute force: mark positions
-      in a request and fire a payload list for enumeration, path and admin discovery,
-      and credential testing.
-4. **Later.** Authenticated testing of the private area, broader catalog coverage of
-   all ten OWASP categories, session history, an authorization gate, and an exportable
-   report.
+3. **v3 — guided testing (done).** Phase 2: each checklist step can run for real. A
+   runner layer (`engine/runners.py`) performs one attack against a finding's entry
+   point and returns a plain-language verdict (present / not_present / inconclusive /
+   info), surfaced inline under the step. Runners wired: the reflected-XSS precondition
+   and a cross-site scripting payload probe (on URL parameters and on form fields), SQL
+   injection via sqlmap (on parameters and forms), a **Prove it** step that extracts
+   real data through a confirmed injection, an access-control (IDOR) check, a
+   login-exposure check, default-credentials, username enumeration, password brute
+   force, form field mapping, and a replay of any Nuclei detection. The UI asks the
+   engine which steps are runnable (`/api/capabilities`) and shows a live Test button
+   only for those; the rest stay `planned`. A confirmed verdict carries plain-language
+   guidance (severity, impact, fix), a copy-pasteable command to reproduce it by hand,
+   and a collapsible raw tool log.
+4. **v4 — manual tools (done).** Two tools sit beside the guided steps. The **Repeater**
+   (`engine/repeater.py`, `POST /api/repeat`) takes a hand-edited request and returns the
+   raw response. The **Intruder** (`ffuf_fuzz` in `engine/tools.py`, `POST /api/intrude`)
+   fires a wordlist (built-in `catalog/wordlists/common.txt` or the user's own) at a FUZZ
+   position and returns the responses that stand out.
+5. **v5 — bilingual interface (done).** The whole UI, the OWASP catalog, the checklists
+   and the engine's verdicts switch between English and French. English stays canonical;
+   the French overlay lives in `web/i18n.js`, findings carry a French title/description,
+   and `/api/test` takes a `lang` so runners answer in the chosen language.
+6. **Later.** Exportable session report, authenticated testing of the private area, an
+   authorization gate before active tests, live interception (mitmproxy), the
+   known-vulnerability cross-reference by detected version, and broader catalog coverage
+   of all ten OWASP categories.
 
 ### Implementation notes
 
@@ -145,7 +164,14 @@ user sees, then the real capability wired in behind each door.
   additive enhancers behind the same output shape.
 - **Web:** a dependency-free HTML/CSS/JS interface served directly by the engine, so
   the whole app runs from a single command with no build step. A richer SPA toolchain
-  can replace it later without changing the engine's API.
+  can replace it later without changing the engine's API. The interface files are served
+  with a no-cache header so an update is never masked by a stale browser copy.
+- **API:** `POST /api/analyze` (Phase 1), `GET /api/catalog` and `GET /api/capabilities`
+  (what the UI can render and run), `POST /api/test` (one guided step, takes `lang`),
+  `POST /api/repeat` (Repeater) and `POST /api/intrude` (Intruder).
+- **Localization:** English is canonical in the HTML, `app.js` and the catalog; the
+  French overlay lives in `web/i18n.js`, and the engine returns verdicts in the language
+  `/api/test` is given.
 - **Catalog:** `catalog/owasp.json` (the ten categories) and `catalog/attacks.json`
   (per-finding-type ordered checklists with noise levels). Growing Prowl mostly means
   growing these.

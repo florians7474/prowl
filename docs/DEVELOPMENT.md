@@ -3,8 +3,10 @@
 Prowl has two phases. **Phase 1 (analyze)** takes a URL and returns the full map of
 findings organized by the OWASP Top 10, each with its ordered attack checklist and
 noise level. **Phase 2 (test)** runs individual attack steps for real against a
-specific entry point and returns a plain-language verdict. Phase 1 is complete;
-Phase 2 is being filled in runner by runner.
+specific entry point and returns a plain-language verdict. Both phases are working.
+Beyond the guided steps, a **Repeater** (edit and resend a request) and an **Intruder**
+(fire a wordlist at a FUZZ position) cover the manual side. The interface is bilingual
+(English and French).
 
 The engine drives real open source tools when they are installed and falls back to a
 pure-Python baseline when they are not, so it runs with nothing installed and grows
@@ -39,13 +41,18 @@ engine/
   main.py         FastAPI app: serves the interface and the API
   analyzer.py     Phase 1 analysis and OWASP mapping
   fingerprint.py  signature-based technology detection (baseline)
-  tools.py        the external-tool layer (webanalyze, katana, nuclei, ...)
+  tools.py        the external-tool layer (webanalyze, katana, nuclei, ffuf, ...)
   runners.py      Phase 2 guided test runners
+  repeater.py     the Repeater (send a hand-edited request, return the raw response)
 web/              the interface served by the engine (no build step)
+  app.js          rendering and interaction
+  i18n.js         English (canonical) and French localization
+  index.html, styles.css
 catalog/
   owasp.json        the ten OWASP categories
   attacks.json      per-finding-type attack checklists (noise + explanation)
   fingerprints.json technology signatures
+  wordlists/        built-in wordlists for the Intruder
 docs/             these documents
 Dockerfile, docker-compose.yml   the autonomous image
 ```
@@ -56,20 +63,31 @@ Dockerfile, docker-compose.yml   the autonomous image
 - `GET  /api/catalog` — the ten OWASP categories (so the UI renders them up front).
 - `GET  /api/tools` — which external tools are installed.
 - `GET  /api/capabilities` — which `(finding_type, attack_id)` steps can run now.
-- `POST /api/test` `{finding_type, attack_id, url}` — run one guided step.
+- `POST /api/test` `{finding_type, attack_id, url, probe, level, lang}` — run one guided step.
+- `POST /api/repeat` `{method, url, headers, body}` — the Repeater: send one request, return the raw response.
+- `POST /api/intrude` `{url, words}` — the Intruder: fire a wordlist at the `FUZZ` position in `url`.
+- `GET  /api/intruder-available` — whether `ffuf` is installed (gates the Intruder button).
 
 ## Extending
 
 **A new kind of finding:** add its checklist to `catalog/attacks.json` keyed by a
-finding type (ordered quiet to loud), then emit that finding type from `analyzer.py`.
-The UI renders whatever the engine returns, no interface change needed.
+finding type (ordered quiet to loud), then emit that finding type from `analyzer.py`
+(give it a French `title_fr`/`description_fr` too). The UI renders whatever the engine
+returns, no interface change needed.
 
-**A new live test (Phase 2):** add a runner function in `runners.py` that takes a URL
-and returns `{"verdict", "summary", "evidence"}`, register it in `RUNNERS` under its
-`(finding_type, attack_id)`, and add that pair to `runnable_now()` (gated on a tool's
-presence when it needs one). The UI then shows a live Test button for that step.
+**A new live test (Phase 2):** add a runner function in `runners.py` that takes
+`(url, probe)` and returns a verdict dict via `_result(...)`: `verdict`, `summary`,
+`evidence`, and on a confirmed finding `severity`, `impact`, `fix`, `reproduce` and
+`explain` (the shared `GUIDANCE` kinds cover impact/fix). Register it in `RUNNERS`
+under its `(finding_type, attack_id)` and add that pair to `runnable_now()` (gated on a
+tool's presence when it needs one). Read the chosen language with
+`lang = (probe or {}).get("_lang", "en")` and wrap user-facing text in `L(lang, en, fr)`.
+The UI then shows a live Test button for that step.
 
 **A new technology signature:** add an entry to `catalog/fingerprints.json`.
+
+**A new UI string:** add it to both `en` and `fr` in `web/i18n.js` and reference it
+through `t("key")` (or `data-i18n` on static HTML). English is canonical.
 
 ## Scope and safety
 

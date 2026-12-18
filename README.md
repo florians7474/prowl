@@ -114,9 +114,10 @@ Prowl does not reinvent the hard parts. In the spirit of assembling proven open 
 
 The autonomous image ships a core toolset preinstalled: **webanalyze, httpx, Katana, Nuclei, ffuf, subfinder, dnsx and sqlmap**. The heavier tools (OWASP ZAP, WPScan, feroxbuster) are left out to keep the image lean and can be added when their specific coverage is wanted. Any tool that is present is used; anything absent falls back to the built-in baseline.
 
-### Interception engine (the core, equivalent to Burp's Proxy and Repeater)
+### Request replay and interception (equivalent to Burp's Repeater and Proxy)
 
-- **[mitmproxy](https://github.com/mitmproxy/mitmproxy)** — a powerful, fully scriptable open source HTTP/HTTPS proxy. This is the heart: it sits in the middle, captures requests, and lets Prowl pause, modify, and replay them. The foundation every other feature sits on.
+- The **Repeater** is built in: it takes a request, lets the user edit any part of it by hand, resends it, and shows the raw response. No proxy is required.
+- **[mitmproxy](https://github.com/mitmproxy/mitmproxy)** (planned) — a fully scriptable open source HTTP/HTTPS proxy, for true live interception: pausing and modifying requests as they happen, extending the Repeater into Burp's Proxy.
 
 ### Analysis and mapping (equivalent to Burp's Spider/crawler)
 
@@ -158,19 +159,20 @@ The autonomous image ships a core toolset preinstalled: **webanalyze, httpx, Kat
 
 ## Status
 
-Prowl ships as a self-contained container: the engine plus the open source tools it drives, deployable on any private Linux host (see [docs/DEPLOY.md](docs/DEPLOY.md)).
+Prowl ships as a self-contained container: the engine plus the open source tools it drives, deployable on any private Linux host (see [docs/DEPLOY.md](docs/DEPLOY.md)). The interface is fully bilingual, English and French, switchable at any time; the engine returns its verdicts in the chosen language.
 
 **Phase 1 — analyze (working).** Enter a URL and get the full map: the ten OWASP categories, each unfolding into the entry points found on the target, each with its ordered attack checklist and noise level. Driven by real tools, technology fingerprinting with webanalyze (the Wappalyzer engine), crawling with Katana, and detection with Nuclei, all kept strictly within the target's own domain. A pure-Python baseline runs when a tool is absent, so Prowl works with nothing installed and grows stronger as tools come online.
 
-**Phase 2 — test (underway).** Each checklist step can run for real: click **Test** and Prowl performs that one attack against the specific entry point, then returns a plain-language verdict with evidence. Live so far: a reflected-XSS precondition check, a cross-site scripting payload probe, SQL injection via sqlmap, and a login-exposure check. The interface shows a live Test button only for steps the engine can actually run; the rest stay marked as planned.
+**Phase 2 — test (working).** Each checklist step can run for real: click **Test** and Prowl performs that one attack against the specific entry point, then returns a plain-language verdict with its severity, what it lets an attacker do, how to fix it, the exact command to reproduce it by hand, and the raw tool log. Live steps include: the reflected-XSS precondition and a cross-site scripting payload probe (on URL parameters and on form fields), SQL injection via sqlmap (on parameters and forms), a **Prove it** step that extracts real data through a confirmed injection, an access-control (IDOR) check, a login-exposure check, default-credentials, username enumeration, password brute force, form field mapping, and a replay of any Nuclei detection on demand. The interface shows a live Test button only for steps the engine can actually run; the rest stay marked as planned.
 
-**Roadmap.** The next milestones, in order:
+**Repeater and Intruder.** Beyond the guided steps, Prowl offers the two manual tools a pentester reaches for. The **Repeater** takes any request Prowl already knows, lets the user edit it by hand, resends it and shows the raw response. The **Intruder** fires a wordlist (a built-in list of common paths, or the user's own) at a marked FUZZ position with ffuf, for hidden-path and parameter discovery, and reports the responses that stand out.
 
-1. **Prove it** — on a confirmed injection, run one extra, harmless query that pulls real data from the target (database name, current SQL user, row counts) and show it, so a confirmed finding becomes a demonstration instead of a claim.
-2. **Nuclei runner** — a Test button on each Nuclei detection from Phase 1, replaying it on demand into the same plain-language verdict. Best coverage for the least code.
-3. **Repeater** (mitmproxy) — the intercept-and-modify core: capture a request, change it by hand, replay it, read the response. Burp's Repeater, built on mitmproxy, and the foundation the rest sits on.
-4. **Intruder** (ffuf) — guided fuzzing and controlled brute force: mark positions in a request and fire a payload list for enumeration, path and admin discovery, and credential testing.
-5. **Authenticated testing, exportable report, authorization gate** — carry a user-supplied session through both phases to reach the private area, export a session report, and gate testing behind an explicit scope confirmation.
+**Roadmap.** What is left, in order:
+
+1. **Exportable session report** — turn a finished session into a shareable summary: the target, the detected technologies, the findings by category, and the confirmed verdicts with their evidence.
+2. **Authenticated testing** — carry a user-supplied session through both phases to reach the private area behind a login.
+3. **Authorization gate** — require an explicit scope confirmation before any active test.
+4. **Live interception** (mitmproxy) — a true intercepting proxy to pause and modify requests as they happen, extending the Repeater into Burp's Proxy.
 
 ---
 
