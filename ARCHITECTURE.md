@@ -208,8 +208,26 @@ user sees, then the real capability wired in behind each door.
      clearly marked as active exploitation.
    - *Discovery trail:* which sources found what (passive URLs, crawl, brute force, nmap).
    Exportable to HTML and PDF, bilingual English and French like the rest of the tool.
-12. **Later.** Authenticated testing of the private area, an
-   authorization gate before active tests, live interception (mitmproxy), the
+12. **Guidance brain (idea).** The feature that turns Prowl from a well-assembled toolbox
+   into a tool that truly guides, and the clearest differentiator. Two outputs on top of the
+   same map:
+   - *Prioritization:* instead of only listing the doors, rank them. Given the current map,
+     tell the operator where to start and which door is most promising, highest value first.
+   - *Attack chaining (scenarios):* link findings into a path, for example an upload plus a
+     local file inclusion leading to remote code execution. This is what separates a tester
+     from a scanner, and no tool guides it today.
+   Both are powered by a local model, kept sovereign with no external API. The model is
+   pluggable: point the engine at any local, OpenAI-compatible endpoint, so it can run
+   entirely on the operator's own lab hardware (for example a local Qwen). It reads the map,
+   orders the priorities and explains the next move in plain language.
+13. **Visual proof (idea).** Capture a headless screenshot of the page or finding plus the
+   HAR of the exchange, and fold them into the session report. Seeing the proof, not just
+   reading a verdict, makes the report far stronger for a beginner and for a client.
+14. **Authenticated multi-account testing (idea).** Carry two supplied accounts through the
+   session to test access control directly: horizontal escalation (reaching another user's
+   data) and vertical escalation (reaching an admin function). This is OWASP's top category
+   and the hardest to automate, so guided support here is high value.
+15. **Later.** An authorization gate before active tests, live interception (mitmproxy), the
    known-vulnerability cross-reference by detected version, and broader catalog coverage
    of all ten OWASP categories.
 
