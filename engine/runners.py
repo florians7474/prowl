@@ -20,7 +20,7 @@ import contextvars
 import re
 import shlex
 import uuid
-from urllib.parse import urlparse, parse_qs, urlencode, urlunparse
+from urllib.parse import urlparse, parse_qs, urlencode, urlunparse, urljoin
 
 import requests
 
@@ -227,6 +227,21 @@ GUIDANCE = {
             "fr": ("À chaque requête, vérifiez côté serveur que l'utilisateur connecté est autorisé "
                    "pour cette ressource précise. Refusez par défaut et comparez le propriétaire de "
                    "l'enregistrement à la session, au lieu de vous fier au seul login."),
+        },
+    },
+    "upload": {
+        "severity": "High",
+        "impact": {
+            "en": ("If the server stores an uploaded script and lets it run, an attacker uploads "
+                   "a web shell and runs their own commands on the server: full remote code execution."),
+            "fr": ("Si le serveur stocke un script envoyé et le laisse s'exécuter, un attaquant dépose "
+                   "un web shell et lance ses propres commandes sur le serveur : exécution de code à distance complète."),
+        },
+        "fix": {
+            "en": ("Validate uploads server-side: allow only a strict list of extensions and MIME types, "
+                   "rename files, store them outside the web root, and never let the upload directory execute code."),
+            "fr": ("Validez les envois côté serveur : n'autorisez qu'une liste stricte d'extensions et de types MIME, "
+                   "renommez les fichiers, stockez-les hors de la racine web, et n'autorisez jamais l'exécution de code dans le dossier d'envoi."),
         },
     },
     "user_enum": {
@@ -729,6 +744,152 @@ def authz_check(url, probe=None):
           "Changer l'identifiant sous votre session a été refusé ou n'a rien renvoyé de nouveau, et la page exige "
           "votre cookie pour s'afficher : l'autorisation par enregistrement semble bien appliquée ici."),
         "Tested ids: " + ", ".join(f"{k}={v}" for k, v in numeric.items()))
+
+
+# ---- file upload: does the server accept and run a dangerous file? ----
+
+_UPLOAD_REJECT = re.compile(
+    r"invalid|not allowed|forbidden|only .*allowed|disallow|not permitted|"
+    r"illegal|error|failed|rejected|refus|interdit|non autoris|not a valid|"
+    r"extension.*not|type.*not allowed", re.I)
+# A marker whose value the server would only produce by executing the script.
+_UPLOAD_MARK = "PRWL" + str(31 * 7) + "END"        # PRWL217END
+_UPLOAD_SHELL = ('<?php echo "PRWL".(31*7)."END"; ?>').encode()
+
+
+def _upload_data(fields, file_field):
+    return {n: "1" for n in (fields or []) if n and n != file_field}
+
+
+def _upload_candidate_urls(action, page, text, fname):
+    """Guess where an uploaded file might be reachable, to test execution."""
+    cands = []
+    seen = set()
+
+    def add(u):
+        if u and u not in seen:
+            seen.add(u)
+            cands.append(u)
+
+    # 1) a path to the filename mentioned in the response
+    for m in re.findall(r'([^\s"\'<>()]*' + re.escape(fname) + r')', text or ""):
+        add(urljoin(page or action, m))
+    # 2) common upload locations, relative to the page and the action
+    base = page or action
+    bdir = base.rsplit("/", 1)[0] + "/"
+    p = urlparse(base)
+    root = f"{p.scheme}://{p.netloc}/"
+    for prefix in (bdir, root):
+        for sub in ("", "uploads/", "files/", "upload/", "tmp/"):
+            add(urljoin(prefix, sub + fname))
+    # keep only same-host candidates
+    host = urlparse(base).netloc
+    return [u for u in cands if urlparse(u).netloc == host][:12]
+
+
+def upload_type_check(url, probe=None):
+    lang = (probe or {}).get("_lang", "en")
+    probe = probe or {}
+    action = probe.get("action") or probe.get("page") or url
+    file_field = probe.get("file_field") or ""
+    if not file_field:
+        return _result("inconclusive", L(lang,
+            "No named file input was found on this form, so there is nothing to upload to.",
+            "Aucun champ de fichier nommé n'a été trouvé sur ce formulaire, il n'y a donc rien où envoyer."))
+    files = {file_field: ("prowl_test.txt", b"prowl upload test\n", "text/plain")}
+    try:
+        r = requests.post(action, files=files, data=_upload_data(probe.get("fields"), file_field),
+                          timeout=20, headers=_hdrs(), allow_redirects=True)
+    except requests.RequestException as exc:
+        return _result("error", L(lang, "The upload could not run.", "L'envoi n'a pas pu s'exécuter."), str(exc))
+    text = r.text or ""
+    accepted = r.status_code < 400 and not _UPLOAD_REJECT.search(text)
+    where = _upload_candidate_urls(action, probe.get("page"), text, "prowl_test.txt")
+    detail = f"HTTP {r.status_code}. " + (("Possible stored path(s): " + ", ".join(where[:3])) if where else "No stored path revealed in the response.")
+    return _result("info", L(lang,
+        ("A harmless .txt uploaded and was " + ("accepted" if accepted else "rejected") +
+         ". This maps the upload: whether a benign file goes through, and where it may land. "
+         "The dangerous-file test is the real check."),
+        ("Un .txt inoffensif a été envoyé et " + ("accepté" if accepted else "rejeté") +
+         ". Ceci cartographie l'envoi : si un fichier bénin passe, et où il peut atterrir. "
+         "Le test du fichier dangereux est la vraie vérification.")),
+        detail)
+
+
+def malicious_upload(url, probe=None):
+    lang = (probe or {}).get("_lang", "en")
+    probe = probe or {}
+    action = probe.get("action") or probe.get("page") or url
+    page = probe.get("page")
+    file_field = probe.get("file_field") or ""
+    if not file_field:
+        return _result("inconclusive", L(lang,
+            "No named file input was found on this form, so there is nothing to upload to.",
+            "Aucun champ de fichier nommé n'a été trouvé sur ce formulaire, il n'y a donc rien où envoyer."))
+
+    # Classic bypasses: real extension, double extension, alternate PHP extensions,
+    # case tricks, and a spoofed image content-type.
+    variants = [
+        ("prowlsh.php", "application/x-php"),
+        ("prowlsh.php", "image/jpeg"),
+        ("prowlsh.php.jpg", "image/jpeg"),
+        ("prowlsh.phtml", "application/octet-stream"),
+        ("prowlsh.pHp", "image/jpeg"),
+        ("prowlsh.php5", "image/jpeg"),
+    ]
+    accepted, executed, tried = [], None, []
+    for fname, ctype in variants:
+        files = {file_field: (fname, _UPLOAD_SHELL, ctype)}
+        tried.append(f"{fname} ({ctype})")
+        try:
+            r = requests.post(action, files=files, data=_upload_data(probe.get("fields"), file_field),
+                              timeout=20, headers=_hdrs(), allow_redirects=True)
+        except requests.RequestException:
+            continue
+        if r.status_code < 400 and not _UPLOAD_REJECT.search(r.text or ""):
+            accepted.append(fname)
+            for u in _upload_candidate_urls(action, page, r.text, fname):
+                try:
+                    g = requests.get(u, timeout=15, headers=_hdrs())
+                except requests.RequestException:
+                    continue
+                if _UPLOAD_MARK in (g.text or ""):
+                    executed = (fname, u)
+                    break
+        if executed:
+            break
+
+    if executed:
+        fname, u = executed
+        g = dict(G(lang, "upload"), severity="Critical")
+        return _result("present",
+            L(lang,
+              "Critical: a PHP file (" + fname + ") was uploaded AND executed by the server. Fetching it ran our "
+              "code and returned the marker. This is remote code execution: an attacker can run commands on the server.",
+              "Critique : un fichier PHP (" + fname + ") a été envoyé ET exécuté par le serveur. En l'ouvrant, notre "
+              "code a tourné et renvoyé le marqueur. C'est une exécution de code à distance : un attaquant peut lancer "
+              "des commandes sur le serveur."),
+            "Uploaded and executed at: " + u + "\nMarker returned: " + _UPLOAD_MARK,
+            reproduce=_repro(["curl", u]),
+            **g)
+
+    if accepted:
+        return _result("present",
+            L(lang,
+              "A dangerous file type (" + ", ".join(accepted) + ") was accepted by the upload without being rejected. "
+              "That is already a serious weakness; execution was not confirmed here (the stored file could not be located), "
+              "so verify where it lands and whether that directory runs code.",
+              "Un type de fichier dangereux (" + ", ".join(accepted) + ") a été accepté par l'envoi sans être rejeté. "
+              "C'est déjà une faiblesse sérieuse ; l'exécution n'a pas été confirmée ici (le fichier stocké n'a pas pu être "
+              "localisé), vérifiez donc où il atterrit et si ce dossier exécute du code."),
+            "Accepted variants: " + ", ".join(accepted) + "\nTried: " + "; ".join(tried),
+            **G(lang, "upload"))
+
+    return _result("not_present",
+        L(lang,
+          "Every dangerous variant was rejected or errored, so the upload's validation held against these tests.",
+          "Chaque variante dangereuse a été rejetée ou a échoué, la validation de l'envoi a donc tenu face à ces tests."),
+        "Tried: " + "; ".join(tried))
 
 
 # ---- default / weak credential check on a login form ----
@@ -1354,6 +1515,8 @@ RUNNERS = {
     ("login_form", "default_credentials"): default_credentials,
     ("query_param", "idor_check"): idor_check,
     ("query_param", "authz_check"): authz_check,
+    ("file_upload", "upload_type_check"): upload_type_check,
+    ("file_upload", "malicious_upload"): malicious_upload,
     ("form", "xss_fields"): form_xss,
     ("form", "field_mapping"): field_mapping,
     ("login_form", "username_enumeration"): username_enumeration,
@@ -1374,6 +1537,8 @@ def runnable_now():
         ("login_form", "default_credentials"),
         ("query_param", "idor_check"),
         ("query_param", "authz_check"),
+        ("file_upload", "upload_type_check"),
+        ("file_upload", "malicious_upload"),
         ("form", "xss_fields"),
         ("form", "field_mapping"),
         ("login_form", "username_enumeration"),

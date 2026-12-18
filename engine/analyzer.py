@@ -506,6 +506,7 @@ def _extract_forms(forms, page_url):
         names = [i.name for i in form["inputs"] if i.name]
         has_password = any(i.itype == "password" for i in form["inputs"])
         has_file = any(i.itype == "file" for i in form["inputs"])
+        file_field = next((i.name for i in form["inputs"] if i.itype == "file" and i.name), "")
         probe = {"page": page_url, "action": action, "method": form["method"].lower(), "fields": names}
         if has_password:
             out.append(Finding(
@@ -535,7 +536,7 @@ def _extract_forms(forms, page_url):
                 description="An upload point can let a crafted file reach the server, so its validation is worth testing.",
                 description_fr="Un point d'envoi peut laisser un fichier piégé atteindre le serveur, sa validation vaut donc d'être testée.",
                 evidence="A file input is present in this form.",
-                attacks=_attacks_for("file_upload"), probe=probe,
+                attacks=_attacks_for("file_upload"), probe=dict(probe, file_field=file_field),
             ))
     return out
 
