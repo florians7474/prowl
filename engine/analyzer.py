@@ -273,6 +273,24 @@ def analyze(target_url: str, auth=None) -> dict:
             )
         )
 
+    # ---- A07: session cookie quality ----
+    sess_cookie = _session_cookie_name(resp)
+    if sess_cookie:
+        findings.append(
+            Finding(
+                type="session_cookie",
+                owasp="A07",
+                title="Session cookie: " + sess_cookie,
+                title_fr="Cookie de session : " + sess_cookie,
+                entry_point=final_url,
+                description="How the session cookie is set and built decides whether a session can be stolen, forged or guessed.",
+                description_fr="La façon dont le cookie de session est posé et construit décide si une session peut être volée, forgée ou devinée.",
+                evidence="A session cookie (" + sess_cookie + ") is set by the target.",
+                attacks=_attacks_for("session_cookie"),
+                probe={"target": final_url, "cookie_name": sess_cookie},
+            )
+        )
+
     # ---- A05 / A07 / A08: forms on the homepage ----
     findings.extend(_extract_forms(scraper.forms, final_url))
 
@@ -462,6 +480,21 @@ def _raw_set_cookies(resp):
 
 def _cookie_names(resp):
     return [raw.split("=", 1)[0].strip() for raw in _raw_set_cookies(resp)]
+
+
+_SESSION_COOKIE_RE = re.compile(
+    r"^(phpsessid|jsessionid|asp\.net_sessionid|aspsessionid|cfid|cftoken|"
+    r"sessionid|session_id|sessid|ci_session|laravel_session|symfony|"
+    r"connect\.sid|express:sess|_session_id|sid|session)$", re.I)
+
+
+def _session_cookie_name(resp):
+    """The name of a session-like cookie the response sets, or ''."""
+    for raw in _raw_set_cookies(resp):
+        name = raw.split("=", 1)[0].strip()
+        if _SESSION_COOKIE_RE.match(name):
+            return name
+    return ""
 
 
 def _cookie_issues(resp):

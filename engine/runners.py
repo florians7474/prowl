@@ -230,6 +230,21 @@ GUIDANCE = {
                    "l'enregistrement à la session, au lieu de vous fier au seul login."),
         },
     },
+    "session": {
+        "severity": "Medium",
+        "impact": {
+            "en": ("A weak session cookie lets an attacker hijack a logged-in session — stealing it through "
+                   "XSS when HttpOnly is missing, riding it for CSRF when SameSite is missing, reading it off "
+                   "plain HTTP when Secure is missing, or simply guessing a short or predictable token."),
+            "fr": ("Un cookie de session faible permet de détourner une session connectée — le voler via XSS si "
+                   "HttpOnly manque, l'utiliser en CSRF si SameSite manque, le lire en clair sur HTTP si Secure "
+                   "manque, ou tout bonnement deviner un jeton court ou prévisible."),
+        },
+        "fix": {
+            "en": "Set HttpOnly, Secure and SameSite on the session cookie, and issue long, random tokens (128+ bits).",
+            "fr": "Mettez HttpOnly, Secure et SameSite sur le cookie de session, et émettez des jetons longs et aléatoires (128 bits et plus).",
+        },
+    },
     "cve_general": {
         "severity": "High",
         "impact": {
@@ -1058,6 +1073,120 @@ def _cve_lookup(vendor, product, version, limit=6, timeout=25):
     # highest CVSS first, so the most dangerous issues lead
     items.sort(key=lambda x: (x["score"] is None, -(x["score"] or 0)))
     return {"total": data.get("totalResults", len(items)), "top": items[:limit]}
+
+
+def _set_cookie_lines(r):
+    raw_headers = getattr(getattr(r, "raw", None), "headers", None)
+    if raw_headers is not None and hasattr(raw_headers, "getlist"):
+        return raw_headers.getlist("Set-Cookie")
+    if r.headers.get("set-cookie"):
+        return [r.headers["set-cookie"]]
+    return []
+
+
+def _token_entropy_bits(token):
+    """Rough entropy estimate: length times bits per character of the charset used."""
+    import math
+    classes = 0
+    if re.search(r"[0-9]", token):
+        classes += 10
+    if re.search(r"[a-f]", token) and not re.search(r"[g-z]", token):
+        classes = max(classes, 16)        # hex
+    if re.search(r"[a-z]", token):
+        classes = max(classes, 26 + (10 if re.search(r"[0-9]", token) else 0))
+    if re.search(r"[A-Z]", token):
+        classes += 26
+    if re.search(r"[^a-zA-Z0-9]", token):
+        classes += 10
+    classes = max(classes, 2)
+    return int(len(token) * math.log2(classes))
+
+
+def session_check(url, probe=None):
+    lang = (probe or {}).get("_lang", "en")
+    probe = probe or {}
+    target = probe.get("target") or url
+    name = probe.get("cookie_name") or ""
+    https = target.lower().startswith("https://")
+
+    tokens, flags_line = [], ""
+    for _ in range(3):
+        try:
+            r = requests.get(target, timeout=15, headers=_hdrs(), allow_redirects=True)
+        except requests.RequestException:
+            continue
+        for raw in _set_cookie_lines(r):
+            cn = raw.split("=", 1)[0].strip()
+            if name and cn.lower() == name.lower():
+                flags_line = raw
+                try:
+                    tokens.append(raw.split("=", 1)[1].split(";", 1)[0].strip())
+                except IndexError:
+                    pass
+
+    if not flags_line:
+        return _result("inconclusive",
+            L(lang,
+              "No session cookie '" + name + "' was set on these requests, so it can't be analysed (it may only "
+              "appear after login).",
+              "Aucun cookie de session « " + name + " » n'a été posé sur ces requêtes, impossible de l'analyser "
+              "(il n'apparaît peut-être qu'après connexion)."))
+
+    low = flags_line.lower()
+    issues, worst = [], "Low"
+
+    def bump(sev):
+        order = {"Low": 1, "Medium": 2, "High": 3}
+        nonlocal worst
+        if order[sev] > order[worst]:
+            worst = sev
+
+    if "httponly" not in low:
+        issues.append(L(lang, "no HttpOnly (a cross-site script could read and steal it)",
+                              "pas de HttpOnly (un script cross-site pourrait le lire et le voler)"))
+        bump("Medium")
+    if https and "secure" not in low:
+        issues.append(L(lang, "no Secure (it can be sent over plain HTTP and sniffed)",
+                              "pas de Secure (il peut partir en HTTP clair et être intercepté)"))
+        bump("Medium")
+    if "samesite" not in low:
+        issues.append(L(lang, "no SameSite (exposed to cross-site request forgery)",
+                              "pas de SameSite (exposé à la falsification de requête cross-site)"))
+        bump("Medium")
+
+    token = tokens[-1] if tokens else ""
+    bits = _token_entropy_bits(token) if token else 0
+    if token:
+        if len(token) < 16:
+            issues.append(L(lang, "token is short (%d chars) — guessable by brute force" % len(token),
+                                  "jeton court (%d caractères) — devinable par force brute" % len(token)))
+            bump("High")
+        elif bits < 64:
+            issues.append(L(lang, "token entropy is low (~%d bits) — potentially predictable" % bits,
+                                  "entropie du jeton faible (~%d bits) — potentiellement prévisible" % bits))
+            bump("High")
+        if re.fullmatch(r"\d+", token):
+            issues.append(L(lang, "token is all digits — often sequential or time-based",
+                                  "jeton uniquement numérique — souvent séquentiel ou basé sur l'heure"))
+            bump("High")
+
+    if not issues:
+        return _result("not_present",
+            L(lang,
+              "The session cookie looks well protected: HttpOnly, SameSite%s are set and the token is long and "
+              "random (~%d bits)." % (", Secure" if https else "", bits),
+              "Le cookie de session semble bien protégé : HttpOnly, SameSite%s sont présents et le jeton est long et "
+              "aléatoire (~%d bits)." % (", Secure" if https else "", bits)),
+            "Flags OK; token length %d (~%d bits)." % (len(token), bits))
+
+    bullets = "\n".join("• " + it for it in issues)
+    return _result("present",
+        L(lang,
+          "The session cookie '" + name + "' has weaknesses:\n" + bullets,
+          "Le cookie de session « " + name + " » présente des faiblesses :\n" + bullets),
+        "Set-Cookie flags: HttpOnly=%s Secure=%s SameSite=%s · token %d chars (~%d bits)" % (
+            "httponly" in low, "secure" in low, "samesite" in low, len(token), bits),
+        **dict(G(lang, "session"), severity=worst))
 
 
 # Map a detected technology name to its NVD vendor/product (CPE). Order matters:
@@ -2039,6 +2168,7 @@ RUNNERS = {
     ("wordpress", "version_cve_lookup"): wp_version_cve,
     ("wordpress", "login_bruteforce"): wp_login_bruteforce,
     ("version_disclosure", "cve_lookup"): cve_lookup_general,
+    ("session_cookie", "session_check"): session_check,
     ("form", "xss_fields"): form_xss,
     ("form", "field_mapping"): field_mapping,
     ("login_form", "username_enumeration"): username_enumeration,
@@ -2066,6 +2196,7 @@ def runnable_now():
         ("wordpress", "version_cve_lookup"),
         ("wordpress", "login_bruteforce"),
         ("version_disclosure", "cve_lookup"),
+        ("session_cookie", "session_check"),
         ("form", "xss_fields"),
         ("form", "field_mapping"),
         ("login_form", "username_enumeration"),

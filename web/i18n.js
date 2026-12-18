@@ -386,6 +386,7 @@ window.PROWL_I18N = {
       login_bruteforce: { name: "Brute force de la connexion", explanation: "Brute forcer la page wp-login.php contre les utilisateurs énumérés. Très bruyant." },
       exposure_check: { name: "Vérification d'exposition", explanation: "Confirmer que la page d'administration est accessible depuis l'extérieur et noter si elle est protégée par autre chose qu'un mot de passe." },
       cve_lookup: { name: "Recherche de vulnérabilités connues", explanation: "Recouper le logiciel et la version divulgués avec les bases publiques de vulnérabilités pour signaler les problèmes connus." },
+      session_check: { name: "Analyse du cookie de session", explanation: "Examiner les drapeaux de protection du cookie de session (HttpOnly, Secure, SameSite) et la difficulté à deviner son jeton (longueur et caractère aléatoire). Passif, silencieux." },
       confirmed_by_analysis: { name: "Confirmé pendant l'analyse", explanation: "Ce résultat a été observé directement pendant l'analyse silencieuse, sans test supplémentaire nécessaire. À examiner et corriger." },
       nuclei_match: { name: "Détecté par nuclei", explanation: "A correspondu à un template de détection nuclei pendant l'analyse silencieuse. Une observation confirmée, pas seulement une piste." },
       nuclei_replay: { name: "Rejouer (confirmer maintenant)", explanation: "Relancer ce seul template nuclei contre la cible à la demande pour confirmer que la détection est toujours active, avec un verdict en langage clair et la commande exacte." },
