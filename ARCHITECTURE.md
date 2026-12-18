@@ -227,7 +227,18 @@ user sees, then the real capability wired in behind each door.
    session to test access control directly: horizontal escalation (reaching another user's
    data) and vertical escalation (reaching an admin function). This is OWASP's top category
    and the hardest to automate, so guided support here is high value.
-15. **Later.** An authorization gate before active tests, live interception (mitmproxy), the
+15. **Guided first run (idea).** A first-launch walkthrough that teaches the basics: what a
+   target is, what Phase 1 does, how to read the map and the noise levels, and how to run a
+   first guided test. The beginner is the core user, so the tool should onboard them in plain
+   language rather than drop them in front of a blank URL bar.
+16. **Session persistence (idea).** Save every analyzed target as a session (its map,
+   findings and verdicts) and list past targets in a left-hand sidebar. Clicking a URL you
+   have already analyzed reopens its full session instead of starting over. This is the data
+   backbone the report and any later diff mode rely on.
+17. **Projects (idea).** Group several targets under one project, since a real test usually
+   spans more than one host or subdomain. The map and the report then cover the whole project
+   scope, not a single URL, and the sidebar organizes sessions by project.
+18. **Later.** An authorization gate before active tests, live interception (mitmproxy), the
    known-vulnerability cross-reference by detected version, and broader catalog coverage
    of all ten OWASP categories.
 
