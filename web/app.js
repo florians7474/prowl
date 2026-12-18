@@ -775,6 +775,9 @@ form.addEventListener("submit", async (e) => {
   summaryEl.classList.add("hidden");
   startScanning();
 
+  // Refresh the live test list so a freshly deployed test shows "Test", not "coming".
+  await loadCapabilities();
+
   try {
     const res = await fetch("/api/analyze", {
       method: "POST",
