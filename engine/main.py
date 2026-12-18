@@ -160,19 +160,31 @@ class DebugFetchRequest(BaseModel):
 
 @app.post("/api/debug/fetch")
 def api_debug_fetch(req: DebugFetchRequest):
-    """Temporary diagnostic: fetch a URL exactly as the analyzer does and report
-    what came back, so we can see why a form is or isn't detected."""
+    """Temporary diagnostic: fetch a URL a few different ways and report what came
+    back, so we can see why the authenticated form is or isn't detected."""
     from analyzer import _session, _get
-    s = _session(req.auth or {})
-    r, body = _get(s, req.url)
+    ck = (req.auth or {}).get("cookie") or ""
+    CHROME_UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                 "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
+
+    def probe(ua=None):
+        s = _session(req.auth or {})
+        if ua:
+            s.headers["User-Agent"] = ua
+        r, body = _get(s, req.url)
+        body = body or ""
+        return {
+            "final_path": str(getattr(r, "url", "")).split("192.168.1.119")[-1][:60],
+            "length": len(body),
+            "has_file_input": ('type="file"' in body or "type=file" in body),
+            "has_password": ('name="password"' in body or "name=password" in body),
+        }
+
     return {
-        "status": getattr(r, "status_code", None),
-        "final": getattr(r, "url", ""),
-        "length": len(body or ""),
-        "forms": (body or "").count("<form"),
-        "has_file_input": ('type="file"' in (body or "") or "type=file" in (body or "")),
-        "has_password": ('name="password"' in (body or "") or "name=password" in (body or "")),
-        "head": (body or "")[:60],
+        "cookie_sent_len": len(ck),
+        "cookie_has_phpsessid": "phpsessid" in ck.lower(),
+        "with_prowl_ua": probe(None),
+        "with_chrome_ua": probe(CHROME_UA),
     }
 
 
