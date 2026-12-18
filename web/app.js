@@ -1003,24 +1003,38 @@ function updateCapRow(tr, f) {
   } else { s.textContent = "…"; s.className = "cap-status-cell"; }
 }
 
+const CAP_HOLD = {};          // id -> held card element
+
+function buildHoldCard(p) {
+  const card = el("div", "cap-hold");
+  const top = el("div", "cap-hold-top");
+  top.appendChild(methodBadge(p.method));
+  top.appendChild(el("span", "cap-hold-url", p.host + p.path));
+  card.appendChild(top);
+  const btns = el("div", "cap-hold-btns");
+  const pass = el("button", "cap-hold-pass", t("cap_forward")); pass.type = "button";
+  pass.addEventListener("click", () => resolveCap(p.id, "forward"));
+  const drop = el("button", "cap-hold-drop", t("cap_drop")); drop.type = "button";
+  drop.addEventListener("click", () => resolveCap(p.id, "drop"));
+  const edit = el("button", "cap-hold-edit", t("cap_modify")); edit.type = "button";
+  edit.addEventListener("click", () => editCap(p.id, card));
+  btns.appendChild(pass); btns.appendChild(drop); btns.appendChild(edit);
+  card.appendChild(btns);
+  return card;
+}
+
+// Reconcile the held list instead of rebuilding it: keep each card across polls
+// so an open "Edit" editor is not wiped out every refresh.
 function renderCapPending(pending) {
   const wrap = capEl("cap-pending");
-  wrap.innerHTML = "";
+  const ids = new Set(pending.map((p) => String(p.id)));
+  for (const id in CAP_HOLD) {
+    if (!ids.has(id)) { CAP_HOLD[id].remove(); delete CAP_HOLD[id]; }
+  }
   for (const p of pending) {
-    const card = el("div", "cap-hold");
-    const top = el("div", "cap-hold-top");
-    top.appendChild(methodBadge(p.method));
-    top.appendChild(el("span", "cap-hold-url", p.host + p.path));
-    card.appendChild(top);
-    const btns = el("div", "cap-hold-btns");
-    const pass = el("button", "cap-hold-pass", t("cap_forward")); pass.type = "button";
-    pass.addEventListener("click", () => resolveCap(p.id, "forward"));
-    const drop = el("button", "cap-hold-drop", t("cap_drop")); drop.type = "button";
-    drop.addEventListener("click", () => resolveCap(p.id, "drop"));
-    const edit = el("button", "cap-hold-edit", t("cap_modify")); edit.type = "button";
-    edit.addEventListener("click", () => editCap(p.id, card));
-    btns.appendChild(pass); btns.appendChild(drop); btns.appendChild(edit);
-    card.appendChild(btns);
+    if (CAP_HOLD[String(p.id)]) continue;
+    const card = buildHoldCard(p);
+    CAP_HOLD[String(p.id)] = card;
     wrap.appendChild(card);
   }
 }
@@ -1106,6 +1120,7 @@ async function showCapFlow(id) {
 async function clearCapture() {
   try { await fetch("/api/capture/clear", { method: "POST" }); } catch (e) {}
   for (const k in CAP_ROWS) delete CAP_ROWS[k];
+  for (const k in CAP_HOLD) delete CAP_HOLD[k];
   capEl("cap-rows").innerHTML = "";
   capEl("cap-detail").hidden = true;
   capEl("cap-pending").innerHTML = "";
