@@ -238,9 +238,30 @@ user sees, then the real capability wired in behind each door.
 17. **Projects (idea).** Group several targets under one project, since a real test usually
    spans more than one host or subdomain. The map and the report then cover the whole project
    scope, not a single URL, and the sidebar organizes sessions by project.
-18. **Later.** An authorization gate before active tests, live interception (mitmproxy), the
-   known-vulnerability cross-reference by detected version, and broader catalog coverage
-   of all ten OWASP categories.
+18. **Catalog breadth (idea).** Fill the attack catalog out to the full web vulnerability
+   landscape that training platforms like TryHackMe and HackTheBox teach. These all fit the
+   ten OWASP categories already shown, so this fills the shelves rather than reshaping the
+   structure, and each attack keeps its ordered noise level. Techniques to add:
+   - **Command injection** (OS command injection).
+   - **File upload to web shell** (malicious upload leading to code execution).
+   - **Local file inclusion / path traversal** (and remote file inclusion).
+   - **Server-Side Request Forgery (SSRF)**.
+   - **Server-Side Template Injection (SSTI)**.
+   - **XML External Entity (XXE)**.
+   - **Insecure deserialization**.
+   - **Session and JWT attacks** (token tampering, weak or none algorithms, fixation).
+   - **Cross-Site Request Forgery (CSRF)**.
+   - **Open redirect** and **CORS misconfiguration**.
+   - **Race conditions**.
+   - **HTTP request smuggling**.
+   - **Subdomain takeover** (extends the amass/subfinder recon).
+19. **API and GraphQL testing (idea).** Go beyond page-based testing to the APIs behind
+   modern apps. Detect and map REST and GraphQL endpoints (GraphQL introspection when it is
+   open), then run the guided checks that fit them: broken object-level authorization,
+   excessive data exposure, injection through API parameters, and auth weaknesses. This needs
+   engine work, not just a catalog entry, and it is the modern surface Burp pushes hardest.
+20. **Later.** An authorization gate before active tests, live interception (mitmproxy), and
+   the known-vulnerability cross-reference by detected version.
 
 ### Implementation notes
 
