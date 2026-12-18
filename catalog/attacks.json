@@ -62,6 +62,13 @@
       "status": "planned"
     },
     {
+      "id": "authz_check",
+      "name": "Authorization gate",
+      "noise": "silent",
+      "explanation": "Needs your logged-in session. Checks that the page verifies WHO you are, not just THAT you are logged in: it swaps the identifier under your own session to reach another account's record, and compares the page with and without your cookie. Confirms broken access control at the authorization layer.",
+      "status": "planned"
+    },
+    {
       "id": "sqli_param",
       "name": "SQL injection",
       "noise": "moderate",

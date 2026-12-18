@@ -209,6 +209,26 @@ GUIDANCE = {
                    "non devinables aident, mais la vraie correction est le contrôle d'accès par enregistrement."),
         },
     },
+    "authz": {
+        "severity": "High",
+        "impact": {
+            "en": ("An attacker with any ordinary account can reach other users' records, or "
+                   "pages meant for no one, just by editing an id or a URL: the app checks that "
+                   "you are logged in, not that the thing you asked for is yours."),
+            "fr": ("Un attaquant avec n'importe quel compte ordinaire peut atteindre les "
+                   "enregistrements d'autres utilisateurs, ou des pages réservées, simplement en "
+                   "changeant un identifiant ou une URL : l'appli vérifie que vous êtes connecté, "
+                   "pas que ce que vous demandez vous appartient."),
+        },
+        "fix": {
+            "en": ("On every request, check that the signed-in user is authorized for that exact "
+                   "resource, server-side. Deny by default and compare the record's owner to the "
+                   "session, rather than relying on the login alone."),
+            "fr": ("À chaque requête, vérifiez côté serveur que l'utilisateur connecté est autorisé "
+                   "pour cette ressource précise. Refusez par défaut et comparez le propriétaire de "
+                   "l'enregistrement à la session, au lieu de vous fier au seul login."),
+        },
+    },
     "user_enum": {
         "severity": "Low",
         "impact": {
@@ -606,6 +626,109 @@ def idor_check(url, probe=None):
           "redirigé, ou répondu pareil), donc pas d'IDOR évident par ces paramètres."),
         "Tested: " + ", ".join(f"{k}={v}" for k, v in numeric.items()),
     )
+
+
+# ---- authorization gate: does the page check WHO you are, not just THAT you are logged in ----
+
+def authz_check(url, probe=None):
+    lang = (probe or {}).get("_lang", "en")
+    cookie = _auth_cookie()
+    p = urlparse(url)
+    params = parse_qs(p.query)
+    numeric = {k: v[0] for k, v in params.items() if v and NUM_RE.match(v[0])}
+
+    if not cookie:
+        return _result(
+            "inconclusive",
+            L(lang,
+              "This test needs your logged-in session. Open the 'Authenticated session' panel, paste "
+              "your Cookie, then run it again.",
+              "Ce test a besoin de votre session connectée. Ouvrez le panneau « Session authentifiée », "
+              "collez votre Cookie, puis relancez-le."))
+    if not numeric:
+        return _result(
+            "inconclusive",
+            L(lang,
+              "This URL has no numeric identifier to tamper with, so there is nothing to test authorization against here.",
+              "Cette URL n'a aucun identifiant numérique à manipuler, il n'y a donc rien pour tester l'autorisation ici."))
+
+    def fetch(q, authed=True):
+        test_url = urlunparse(p._replace(query=urlencode(q, doseq=True)))
+        hdrs = _hdrs() if authed else {"User-Agent": UA}
+        try:
+            return requests.get(test_url, timeout=15, headers=hdrs, allow_redirects=True)
+        except requests.RequestException:
+            return None
+
+    base_q = {k: v[:] for k, v in params.items()}
+    r_auth = fetch(base_q, authed=True)
+    if r_auth is None or r_auth.status_code >= 400 or DENY_RE.search(r_auth.text):
+        return _result(
+            "inconclusive",
+            L(lang,
+              "Your own session could not load this page (it denied or errored), so authorization "
+              "cannot be judged. Check that the cookie is current.",
+              "Votre propre session n'a pas pu charger cette page (refus ou erreur), l'autorisation ne "
+              "peut donc pas être jugée. Vérifiez que le cookie est à jour."))
+    base_len = len(r_auth.text)
+
+    # 1) Is the page actually access-controlled? Same content with and without the cookie = not enforced.
+    r_anon = fetch(base_q, authed=False)
+    not_enforced = (r_anon is not None and r_anon.status_code < 400
+                    and not DENY_RE.search(r_anon.text)
+                    and abs(len(r_anon.text) - base_len) <= max(40, base_len * 0.1))
+
+    # 2) Cross-account: logged in as yourself, can you reach another id's record?
+    crossed = []
+    for name, val in numeric.items():
+        n = int(val)
+        for cand in (n - 1, n + 1, n + 2, 1):
+            if cand < 0 or cand == n:
+                continue
+            q = {k: v[:] for k, v in params.items()}
+            q[name] = [str(cand)]
+            r = fetch(q, authed=True)
+            if r is None:
+                continue
+            if (r.status_code < 400 and not DENY_RE.search(r.text) and len(r.text) > 50
+                    and abs(len(r.text) - base_len) > max(40, base_len * 0.1)):
+                crossed.append((f"{name}={cand}", urlunparse(p._replace(query=urlencode(q, doseq=True)))))
+                break
+
+    if crossed:
+        labels = ", ".join(c[0] for c in crossed)
+        return _result(
+            "present",
+            L(lang,
+              "Logged in as yourself, changing the identifier to " + labels + " returned a different, valid "
+              "record. The app checks that you are logged in but not that the record is yours: that is broken "
+              "access control at the authorization layer (confirmed IDOR).",
+              "Connecté en tant que vous-même, changer l'identifiant en " + labels + " a renvoyé un autre "
+              "enregistrement valide. L'appli vérifie que vous êtes connecté mais pas que l'enregistrement vous "
+              "appartient : c'est un contrôle d'accès défaillant au niveau de l'autorisation (IDOR confirmé)."),
+            "Baseline (you): {} bytes. Reached while authenticated: {}".format(base_len, labels),
+            reproduce=_repro(["curl", "-s", "-b", "<your-cookie>", crossed[0][1]]),
+            **G(lang, "authz"))
+
+    if not_enforced:
+        return _result(
+            "present",
+            L(lang,
+              "This page returned the same content with and without your session cookie, so it is not actually "
+              "access-controlled: anyone can reach it, logged in or not.",
+              "Cette page a renvoyé le même contenu avec et sans votre cookie de session : elle n'est pas réellement "
+              "protégée, n'importe qui peut y accéder, connecté ou non."),
+            "Authenticated and anonymous responses matched (~{} bytes).".format(base_len),
+            **G(lang, "authz"))
+
+    return _result(
+        "not_present",
+        L(lang,
+          "Changing the identifier under your session was denied or returned nothing new, and the page needs your "
+          "cookie to load, so per-record authorization looks enforced here.",
+          "Changer l'identifiant sous votre session a été refusé ou n'a rien renvoyé de nouveau, et la page exige "
+          "votre cookie pour s'afficher : l'autorisation par enregistrement semble bien appliquée ici."),
+        "Tested ids: " + ", ".join(f"{k}={v}" for k, v in numeric.items()))
 
 
 # ---- default / weak credential check on a login form ----
@@ -1230,6 +1353,7 @@ RUNNERS = {
     ("login_form", "sqli_auth_bypass"): form_sqli,
     ("login_form", "default_credentials"): default_credentials,
     ("query_param", "idor_check"): idor_check,
+    ("query_param", "authz_check"): authz_check,
     ("form", "xss_fields"): form_xss,
     ("form", "field_mapping"): field_mapping,
     ("login_form", "username_enumeration"): username_enumeration,
@@ -1249,6 +1373,7 @@ def runnable_now():
         ("admin_endpoint", "exposure_check"),
         ("login_form", "default_credentials"),
         ("query_param", "idor_check"),
+        ("query_param", "authz_check"),
         ("form", "xss_fields"),
         ("form", "field_mapping"),
         ("login_form", "username_enumeration"),
