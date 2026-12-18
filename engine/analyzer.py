@@ -621,6 +621,8 @@ def _add_forms_from_crawl(sess, endpoints, base_domain, findings, limit=30):
             continue
         candidates.append(u)
 
+    has_session = any(getattr(f, "type", "") == "session_cookie" for f in findings)
+
     fetched, seen = 0, set()
     for u in sorted(candidates, key=score):
         if fetched >= limit:
@@ -632,6 +634,28 @@ def _add_forms_from_crawl(sess, endpoints, base_domain, findings, limit=30):
         fetched += 1
         if resp is None or not isinstance(body, str):
             continue
+        # A session cookie is often only set on an application page, not the
+        # homepage (e.g. an Apache index that fronts a PHP app). Pick up the
+        # first one the crawl sees so the session check has something to test.
+        if not has_session:
+            sname = _session_cookie_name(resp)
+            if sname:
+                has_session = True
+                page_url = str(resp.url)
+                findings.append(
+                    Finding(
+                        type="session_cookie",
+                        owasp="A07",
+                        title="Session cookie: " + sname,
+                        title_fr="Cookie de session : " + sname,
+                        entry_point=page_url,
+                        description="How the session cookie is set and built decides whether a session can be stolen, forged or guessed.",
+                        description_fr="La façon dont le cookie de session est posé et construit décide si une session peut être volée, forgée ou devinée.",
+                        evidence="A session cookie (" + sname + ") is set by " + page_url + ".",
+                        attacks=_attacks_for("session_cookie"),
+                        probe={"target": page_url, "cookie_name": sname},
+                    )
+                )
         sc = _HTMLScraper()
         try:
             sc.feed(body)
