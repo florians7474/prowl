@@ -65,6 +65,7 @@ function setLang(lang) {
   if (lastData) renderSummary(lastData);
   if (window.__refreshAuthState) window.__refreshAuthState();
   if (!document.getElementById("repeater").classList.contains("hidden")) renderRepeaterExamples();
+  if (typeof CAP_OPEN !== "undefined" && CAP_OPEN) applyCaptureState();
 }
 
 function scanPhases() {
@@ -836,3 +837,245 @@ applyStaticI18n();
 loadCatalog();
 loadCapabilities();
 loadIntruderAvailable();
+
+// ------------------------------------------------------------------ Live capture
+
+let CAP_OPEN = false;
+let CAP_RUNNING = false;
+let CAP_MODE = "observe";
+let CAP_POLL = null;
+const CAP_ROWS = {};          // id -> <tr>
+let CAP_SELECTED = null;
+
+function capEl(id) { return document.getElementById(id); }
+
+function openCapture() {
+  CAP_OPEN = true;
+  capEl("capture").classList.remove("hidden");
+  capEl("cap-host").textContent = location.hostname || "127.0.0.1";
+  refreshCaptureStatus().then(() => { if (CAP_RUNNING) startCapPolling(); });
+}
+
+function closeCapture() {
+  CAP_OPEN = false;
+  stopCapPolling();
+  capEl("capture").classList.add("hidden");
+}
+
+async function refreshCaptureStatus() {
+  try {
+    const s = await (await fetch("/api/capture/status")).json();
+    CAP_RUNNING = s.running;
+    CAP_MODE = s.intercept ? "intercept" : "observe";
+    capEl("cap-port").textContent = s.port;
+    applyCaptureState();
+  } catch (e) {}
+}
+
+function applyCaptureState() {
+  const power = capEl("cap-power");
+  power.setAttribute("aria-pressed", CAP_RUNNING ? "true" : "false");
+  power.classList.toggle("on", CAP_RUNNING);
+  capEl("cap-power-label").textContent = t(CAP_RUNNING ? "cap_on" : "cap_off");
+  capEl("cap-setup").hidden = !CAP_RUNNING;
+  capEl("cap-controls").hidden = !CAP_RUNNING;
+  capEl("cap-body").hidden = !CAP_RUNNING;
+  document.querySelectorAll(".cap-mode").forEach((b) =>
+    b.classList.toggle("active", b.getAttribute("data-mode") === CAP_MODE));
+  capEl("cap-mode-note").textContent =
+    t(CAP_MODE === "intercept" ? "cap_intercept_note" : "cap_observe_note");
+}
+
+async function toggleCapturePower() {
+  try {
+    if (CAP_RUNNING) {
+      await fetch("/api/capture/stop", { method: "POST" });
+      CAP_RUNNING = false;
+      stopCapPolling();
+    } else {
+      await fetch("/api/capture/start", { method: "POST" });
+      CAP_RUNNING = true;
+      startCapPolling();
+    }
+    applyCaptureState();
+  } catch (e) {}
+}
+
+async function setCaptureMode(mode) {
+  CAP_MODE = mode;
+  applyCaptureState();
+  try {
+    await fetch("/api/capture/intercept", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ on: mode === "intercept" }),
+    });
+  } catch (e) {}
+}
+
+function startCapPolling() {
+  stopCapPolling();
+  pollCapture();
+  CAP_POLL = setInterval(pollCapture, 1200);
+}
+function stopCapPolling() {
+  if (CAP_POLL) { clearInterval(CAP_POLL); CAP_POLL = null; }
+}
+
+async function pollCapture() {
+  if (!CAP_OPEN || !CAP_RUNNING) return;
+  try {
+    const data = await (await fetch("/api/capture/flows?since=0")).json();
+    renderCapFlows(data.flows || []);
+    renderCapPending((data.status && data.status.pending) || []);
+  } catch (e) {}
+}
+
+function methodBadge(m) {
+  const b = el("span", "cap-m cap-m-" + (m || "GET").toLowerCase(), m || "GET");
+  return b;
+}
+
+function renderCapFlows(flows) {
+  const tbody = capEl("cap-rows");
+  for (const f of flows) {
+    let tr = CAP_ROWS[f.id];
+    if (!tr) {
+      tr = el("tr", "cap-row");
+      tr.addEventListener("click", () => showCapFlow(f.id));
+      const tdM = el("td"); tdM.appendChild(methodBadge(f.method));
+      const tdH = el("td", "cap-host-cell", f.host);
+      const tdP = el("td", "cap-path-cell"); tdP.textContent = f.path;
+      const tdS = el("td", "cap-status-cell");
+      tr._cells = { s: tdS, p: tdP };
+      tr.appendChild(tdM); tr.appendChild(tdH); tr.appendChild(tdP); tr.appendChild(tdS);
+      CAP_ROWS[f.id] = tr;
+      tbody.insertBefore(tr, tbody.firstChild);
+    }
+    updateCapRow(tr, f);
+  }
+  capEl("cap-empty").hidden = Object.keys(CAP_ROWS).length > 0;
+}
+
+function updateCapRow(tr, f) {
+  const s = tr._cells.s;
+  if (f.state === "tunnel") { s.textContent = "HTTPS"; s.className = "cap-status-cell cap-tunnel"; }
+  else if (f.state === "held") { s.textContent = "⏸"; s.className = "cap-status-cell cap-held"; }
+  else if (f.state === "dropped") { s.textContent = t("cap_dropped"); s.className = "cap-status-cell cap-drop"; }
+  else if (f.status != null) {
+    s.textContent = f.status;
+    const c = f.status >= 500 ? "s5" : f.status >= 400 ? "s4" : f.status >= 300 ? "s3" : "s2";
+    s.className = "cap-status-cell " + c;
+  } else { s.textContent = "…"; s.className = "cap-status-cell"; }
+}
+
+function renderCapPending(pending) {
+  const wrap = capEl("cap-pending");
+  wrap.innerHTML = "";
+  for (const p of pending) {
+    const card = el("div", "cap-hold");
+    const top = el("div", "cap-hold-top");
+    top.appendChild(methodBadge(p.method));
+    top.appendChild(el("span", "cap-hold-url", p.host + p.path));
+    card.appendChild(top);
+    const btns = el("div", "cap-hold-btns");
+    const pass = el("button", "cap-hold-pass", t("cap_forward")); pass.type = "button";
+    pass.addEventListener("click", () => resolveCap(p.id, "forward"));
+    const drop = el("button", "cap-hold-drop", t("cap_drop")); drop.type = "button";
+    drop.addEventListener("click", () => resolveCap(p.id, "drop"));
+    const edit = el("button", "cap-hold-edit", t("cap_modify")); edit.type = "button";
+    edit.addEventListener("click", () => editCap(p.id, card));
+    btns.appendChild(pass); btns.appendChild(drop); btns.appendChild(edit);
+    card.appendChild(btns);
+    wrap.appendChild(card);
+  }
+}
+
+async function resolveCap(id, action, raw) {
+  try {
+    await fetch("/api/capture/resolve", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id, action, raw: raw || null }),
+    });
+  } catch (e) {}
+  pollCapture();
+}
+
+async function editCap(id, card) {
+  let f;
+  try { f = await (await fetch("/api/capture/flow/" + id)).json(); } catch (e) { return; }
+  if (card.querySelector(".cap-edit")) { card.querySelector(".cap-edit").remove(); return; }
+  const box = el("div", "cap-edit");
+  const reqLabel = el("label", "rp-label", t("cap_edit_req"));
+  const reqTa = el("textarea", "rp-area"); reqTa.rows = 5;
+  reqTa.value = (f.req_line || "") + "\n" + (f.req_headers || "");
+  const bodyLabel = el("label", "rp-label", t("cap_edit_body"));
+  const bodyTa = el("textarea", "rp-area"); bodyTa.rows = 3; bodyTa.value = f.req_body || "";
+  const send = el("button", "cap-edit-send", t("cap_send_modified")); send.type = "button";
+  send.addEventListener("click", () => {
+    const raw = (reqTa.value.replace(/\r?\n/g, "\r\n")) + "\r\n\r\n" + bodyTa.value;
+    resolveCap(id, "forward", raw);
+  });
+  box.appendChild(reqLabel); box.appendChild(reqTa);
+  box.appendChild(bodyLabel); box.appendChild(bodyTa); box.appendChild(send);
+  card.appendChild(box);
+}
+
+async function showCapFlow(id) {
+  let f;
+  try { f = await (await fetch("/api/capture/flow/" + id)).json(); } catch (e) { return; }
+  CAP_SELECTED = f;
+  const d = capEl("cap-detail");
+  d.hidden = false;
+  d.innerHTML = "";
+  const url = (f.scheme || "http") + "://" + f.host + f.path;
+  const head = el("div", "cap-detail-head");
+  head.appendChild(methodBadge(f.method));
+  head.appendChild(el("span", "cap-detail-url", url));
+  if (f.editable) {
+    const toRep = el("button", "cap-torep", t("cap_to_repeater")); toRep.type = "button";
+    toRep.addEventListener("click", () => {
+      closeCapture();
+      openRepeater({ method: f.method, url, headers: f.req_headers || "", body: f.req_body || "" });
+    });
+    head.appendChild(toRep);
+  }
+  d.appendChild(head);
+  if (f.state === "tunnel") {
+    d.appendChild(el("p", "cap-help", t("cap_tunnel_note")));
+    return;
+  }
+  d.appendChild(el("div", "cap-detail-label", t("cap_request")));
+  d.appendChild(el("pre", "cap-pre", (f.req_line || "") + "\n" + (f.req_headers || "") +
+    (f.req_body ? "\n\n" + f.req_body : "")));
+  d.appendChild(el("div", "cap-detail-label", t("cap_response")));
+  d.appendChild(el("pre", "cap-pre", (f.resp_headers || "") +
+    (f.resp_body ? "\n\n" + f.resp_body : "")));
+}
+
+async function clearCapture() {
+  try { await fetch("/api/capture/clear", { method: "POST" }); } catch (e) {}
+  for (const k in CAP_ROWS) delete CAP_ROWS[k];
+  capEl("cap-rows").innerHTML = "";
+  capEl("cap-detail").hidden = true;
+  capEl("cap-pending").innerHTML = "";
+  capEl("cap-empty").hidden = false;
+}
+
+(function wireCapture() {
+  const open = capEl("capture-open");
+  if (!open) return;
+  open.addEventListener("click", openCapture);
+  capEl("cap-close").addEventListener("click", closeCapture);
+  capEl("cap-power").addEventListener("click", toggleCapturePower);
+  capEl("cap-clear").addEventListener("click", clearCapture);
+  document.querySelectorAll(".cap-mode").forEach((b) =>
+    b.addEventListener("click", () => setCaptureMode(b.getAttribute("data-mode"))));
+  capEl("cap-copy").addEventListener("click", () => {
+    const text = (capEl("cap-host").textContent) + ":" + (capEl("cap-port").textContent);
+    try { navigator.clipboard.writeText(text); } catch (e) {}
+    const b = capEl("cap-copy"); const old = b.textContent;
+    b.textContent = t("cap_copied"); setTimeout(() => { b.textContent = old; }, 1200);
+  });
+})();

@@ -42,8 +42,9 @@ RUN cd /app/engine && (webanalyze -update || true)
 RUN nuclei -update-templates || true
 
 ENV PROWL_HOST=0.0.0.0 \
-    PROWL_PORT=8787
-EXPOSE 8787
+    PROWL_PORT=8787 \
+    PROWL_PROXY_PORT=8888
+EXPOSE 8787 8888
 WORKDIR /app/engine
 CMD ["python", "main.py"]
 

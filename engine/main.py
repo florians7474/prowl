@@ -21,6 +21,7 @@ from analyzer import analyze, OWASP
 from tools import available as tools_available, TOOL_BINARIES, ffuf_fuzz, which
 from runners import run_test, runnable_now
 from repeater import send_request
+import proxy as capture
 
 ROOT = Path(__file__).resolve().parent.parent
 WEB_DIR = ROOT / "web"
@@ -137,6 +138,66 @@ def index():
 
 
 # Serve the rest of the static interface (app.js, styles.css, ...).
+# ---------------------------------------------------------------- live capture
+
+_PROXY_PORT = int(os.environ.get("PROWL_PROXY_PORT", "8888"))
+
+
+class InterceptRequest(BaseModel):
+    on: bool = False
+
+
+class ResolveRequest(BaseModel):
+    id: int
+    action: str = "forward"      # forward | drop
+    raw: str | None = None
+
+
+@app.get("/api/capture/status")
+def capture_status():
+    return capture.status()
+
+
+@app.post("/api/capture/start")
+async def capture_start():
+    return await capture.start(host="0.0.0.0", port=_PROXY_PORT)
+
+
+@app.post("/api/capture/stop")
+async def capture_stop():
+    return await capture.stop()
+
+
+@app.post("/api/capture/intercept")
+def capture_intercept(req: InterceptRequest):
+    return capture.set_intercept(req.on)
+
+
+@app.get("/api/capture/flows")
+def capture_flows(since: int = 0):
+    return {"flows": capture.snapshot(since), "status": capture.status()}
+
+
+@app.get("/api/capture/flow/{fid}")
+def capture_flow(fid: int):
+    f = capture.get_flow(fid)
+    if not f:
+        return JSONResponse({"error": "not found"}, status_code=404)
+    return f
+
+
+@app.post("/api/capture/resolve")
+def capture_resolve(req: ResolveRequest):
+    ok = capture.resolve(req.id, req.action, req.raw)
+    return {"ok": ok}
+
+
+@app.post("/api/capture/clear")
+def capture_clear():
+    capture.clear()
+    return {"ok": True}
+
+
 app.mount("/", StaticFiles(directory=str(WEB_DIR)), name="web")
 
 

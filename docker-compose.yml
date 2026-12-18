@@ -6,6 +6,8 @@ services:
     ports:
       # Bind to the host; keep the host itself on your private network only.
       - "8787:8787"
+      # Live capture proxy: point a browser's HTTP proxy at this port.
+      - "8888:8888"
     restart: unless-stopped
     # nuclei templates and any state persist here across restarts.
     volumes:

@@ -12,9 +12,12 @@
       <span class="brand-mark">prowl</span>
       <span class="brand-tag" data-i18n="brand_tag">guided web security testing</span>
     </div>
-    <div class="lang-switch" role="group" aria-label="Language">
-      <button class="lang-btn" data-lang="en" type="button">EN</button>
-      <button class="lang-btn" data-lang="fr" type="button">FR</button>
+    <div class="topbar-right">
+      <button id="capture-open" class="capture-open" type="button" data-i18n="cap_open">Live capture</button>
+      <div class="lang-switch" role="group" aria-label="Language">
+        <button class="lang-btn" data-lang="en" type="button">EN</button>
+        <button class="lang-btn" data-lang="fr" type="button">FR</button>
+      </div>
     </div>
   </header>
 
@@ -146,6 +149,63 @@
           placeholder="Leave empty to use the built-in list of ~240 common paths. Put FUZZ in the URL above to mark where each word goes."></textarea>
         <div id="in-status" class="rp-status"></div>
         <div id="in-results" class="in-results"></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="capture" class="cap hidden" role="dialog" aria-label="Live capture">
+    <div class="cap-box">
+      <div class="cap-head">
+        <div class="cap-title">
+          <span class="cap-name" data-i18n="cap_title">Live capture</span>
+          <span class="cap-sub" data-i18n="cap_sub">Watch your browser's traffic go by. Pause one, edit it, send it on.</span>
+        </div>
+        <div class="cap-head-right">
+          <button id="cap-power" class="cap-power" type="button" aria-pressed="false">
+            <span class="cap-dot"></span><span id="cap-power-label" data-i18n="cap_off">Off</span>
+          </button>
+          <button id="cap-close" class="rp-close" type="button" aria-label="Close">×</button>
+        </div>
+      </div>
+
+      <div id="cap-setup" class="cap-setup" hidden>
+        <div class="cap-setup-title" data-i18n="cap_setup_title">One-time setup — point your browser's proxy here:</div>
+        <div class="cap-proxy">
+          <span class="cap-proxy-label" data-i18n="cap_proxy_host">Host</span>
+          <code id="cap-host" class="cap-code">—</code>
+          <span class="cap-proxy-label" data-i18n="cap_proxy_port">Port</span>
+          <code id="cap-port" class="cap-code">8888</code>
+          <button id="cap-copy" class="cap-copy" type="button" data-i18n="cap_copy">Copy</button>
+        </div>
+        <p class="cap-help" data-i18n="cap_help">Set it as the HTTP proxy in your browser or system network settings, then browse your target. HTTPS sites show up as encrypted tunnels (visible, not editable). Use only against targets you are authorized to test, on your own network.</p>
+      </div>
+
+      <div id="cap-controls" class="cap-controls" hidden>
+        <div class="cap-modes" role="group" aria-label="Mode">
+          <button class="cap-mode active" data-mode="observe" type="button" data-i18n="cap_mode_observe">Observer</button>
+          <button class="cap-mode" data-mode="intercept" type="button" data-i18n="cap_mode_intercept">Interceptor</button>
+        </div>
+        <span id="cap-mode-note" class="cap-mode-note" data-i18n="cap_observe_note">Requests flow through freely and are listed below.</span>
+        <button id="cap-clear" class="cap-clear" type="button" data-i18n="cap_clear">Clear</button>
+      </div>
+
+      <div id="cap-body" class="cap-bodywrap" hidden>
+        <div class="cap-feed">
+          <div id="cap-pending" class="cap-pending"></div>
+          <table class="cap-table">
+            <thead>
+              <tr>
+                <th data-i18n="cap_col_method">Method</th>
+                <th data-i18n="cap_col_host">Host</th>
+                <th data-i18n="cap_col_path">Path</th>
+                <th data-i18n="cap_col_status">Status</th>
+              </tr>
+            </thead>
+            <tbody id="cap-rows"></tbody>
+          </table>
+          <div id="cap-empty" class="cap-empty" data-i18n="cap_empty">No requests yet. Browse your target with the proxy set, and they will appear here.</div>
+        </div>
+        <div id="cap-detail" class="cap-detail" hidden></div>
       </div>
     </div>
   </div>
