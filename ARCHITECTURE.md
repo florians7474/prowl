@@ -183,7 +183,14 @@ user sees, then the real capability wired in behind each door.
    every page that carries a form, and likewise for parameters, admin pages and uploads, so
    the matching pages stand out without losing the context of the full site. Mostly a
    front-end view over data Phase 1 already collects.
-10. **Later.** Exportable session report, authenticated testing of the private area, an
+10. **Server-side surface with nmap (idea).** Widen the analysis beyond the web layer, the
+   way no Burp-style tool does today: run nmap against the single target host (never a
+   subnet) during Phase 1, with service and version detection and the default enumeration
+   scripts. Every service it finds becomes part of the same map, so a second site on port
+   8080, an admin interface, a database or a forgotten service all surface as new doors to
+   test alongside the web pages. This is analysis, not attack, and combining the web surface
+   and the server surface in one guided view is a core differentiator of Prowl.
+11. **Later.** Exportable session report, authenticated testing of the private area, an
    authorization gate before active tests, live interception (mitmproxy), the
    known-vulnerability cross-reference by detected version, and broader catalog coverage
    of all ten OWASP categories.
