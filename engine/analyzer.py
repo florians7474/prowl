@@ -119,9 +119,16 @@ def _attacks_for(ftype):
     return [dict(a) for a in ATTACKS.get(ftype, [])]
 
 
-def _session():
+def _session(auth=None):
     s = requests.Session()
     s.headers.update({"User-Agent": USER_AGENT, "Accept": "*/*"})
+    auth = auth or {}
+    cookie = (auth.get("cookie") or "").strip()
+    if cookie:
+        s.headers["Cookie"] = cookie
+    for k, v in (auth.get("headers") or {}).items():
+        if k and v and k.lower() != "cookie":
+            s.headers[str(k)] = str(v)
     return s
 
 
@@ -138,12 +145,18 @@ def _get(sess, url, method="GET"):
         return None, str(exc)
 
 
-def analyze(target_url: str) -> dict:
-    """Run Phase 1 analysis and return the structured map."""
+def analyze(target_url: str, auth=None) -> dict:
+    """Run Phase 1 analysis and return the structured map.
+
+    When `auth` carries a session cookie, the crawl runs authenticated: the
+    baseline requests, katana's crawl and nuclei's scan all send the cookie, so
+    pages that sit behind a login are discovered and mapped too."""
     if not re.match(r"^https?://", target_url, re.I):
         target_url = "http://" + target_url
 
-    sess = _session()
+    auth = auth or {}
+    auth_cookie = (auth.get("cookie") or "").strip()
+    sess = _session(auth)
     findings: list[Finding] = []
     technologies: list[dict] = []
     pages_fetched = 0
@@ -180,8 +193,9 @@ def analyze(target_url: str) -> dict:
     base_domain = _base_domain(parsed.netloc)
     pool = ThreadPoolExecutor(max_workers=3)
     fut_web = pool.submit(webanalyze_fingerprint, final_url)
-    fut_katana = pool.submit(katana_crawl, final_url)
-    fut_nuclei = pool.submit(nuclei_scan, _nuclei_targets(final_url, [], base_domain))
+    fut_katana = pool.submit(katana_crawl, final_url, cookie=auth_cookie)
+    fut_nuclei = pool.submit(nuclei_scan, _nuclei_targets(final_url, [], base_domain),
+                             cookie=auth_cookie)
 
     # ---- A04: transport security ----
     if parsed.scheme != "https":
@@ -390,6 +404,7 @@ def analyze(target_url: str) -> dict:
             "status": resp.status_code,
             "scheme": parsed.scheme,
             "host": parsed.netloc,
+            "authenticated": bool(auth_cookie),
         },
         "technologies": _dedupe_tech(technologies),
         "findings_by_category": grouped,

@@ -465,7 +465,12 @@ function renderSummary(data) {
   summaryEl.classList.remove("hidden");
   summaryEl.innerHTML = "";
   const tg = data.target;
-  summaryEl.appendChild(el("h2", null, tg.final_url || tg.url));
+  const h2 = el("h2", null, tg.final_url || tg.url);
+  if (tg.authenticated) {
+    h2.appendChild(document.createTextNode(" "));
+    h2.appendChild(el("span", "auth-badge", t("meta_authenticated")));
+  }
+  summaryEl.appendChild(h2);
   const active = (data.stats.tools && Object.values(data.stats.tools).filter(Boolean).length) || 0;
   const engine = data.stats.tech_engine === "webanalyze" ? "webanalyze" : t("meta_baseline");
   const noise = t("noise_" + data.stats.analysis_noise);
@@ -685,7 +690,7 @@ form.addEventListener("submit", async (e) => {
     const res = await fetch("/api/analyze", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ url }),
+      body: JSON.stringify({ url, auth: getAuth() }),
     });
     const data = await res.json();
     if (!data.ok) {

@@ -115,15 +115,16 @@ def _extract_matches(obj):
 
 # ---- katana (crawling and endpoint discovery) ----
 
-def katana_crawl(url: str, depth=2, timeout=150):
-    """Crawl the target and return a de-duplicated list of discovered URLs, or None."""
+def katana_crawl(url: str, depth=2, timeout=150, cookie=""):
+    """Crawl the target and return a de-duplicated list of discovered URLs, or None.
+    An optional session cookie lets the crawl follow pages behind a login."""
     if not which("katana"):
         return None
-    code, out, _ = _run(
-        ["katana", "-u", url, "-jsonl", "-silent",
-         "-d", str(depth), "-c", "10", "-timeout", "10", "-rl", "120"],
-        timeout=timeout,
-    )
+    cmd = ["katana", "-u", url, "-jsonl", "-silent",
+           "-d", str(depth), "-c", "10", "-timeout", "10", "-rl", "120"]
+    if cookie:
+        cmd += ["-H", f"Cookie: {cookie}"]
+    code, out, _ = _run(cmd, timeout=timeout)
     if not out:
         return None
     seen, urls = set(), []
@@ -149,11 +150,12 @@ def _katana_endpoint(obj):
 
 # ---- nuclei (template-based detection) ----
 
-def nuclei_scan(targets, timeout=360):
+def nuclei_scan(targets, timeout=360, cookie=""):
     """Run a bounded, detection-oriented nuclei scan over one or more targets.
 
     `targets` is a URL or a list of URLs (the discovered surface). Returns a list
-    of findings, or None.
+    of findings, or None. An optional session cookie lets the scan reach targets
+    behind a login.
     """
     if not which("nuclei"):
         return None
@@ -167,14 +169,14 @@ def nuclei_scan(targets, timeout=360):
     try:
         tf.write("\n".join(targets))
         tf.close()
-        code, out, _ = _run(
-            ["nuclei", "-list", tf.name, "-jsonl", "-silent",
-             "-severity", "low,medium,high,critical",
-             "-tags", "misconfig,exposure,default-login,cve,disclosure,takeover",
-             "-c", "50", "-rl", "200", "-timeout", "6", "-retries", "1",
-             "-no-interactsh"],
-            timeout=timeout,
-        )
+        cmd = ["nuclei", "-list", tf.name, "-jsonl", "-silent",
+               "-severity", "low,medium,high,critical",
+               "-tags", "misconfig,exposure,default-login,cve,disclosure,takeover",
+               "-c", "50", "-rl", "200", "-timeout", "6", "-retries", "1",
+               "-no-interactsh"]
+        if cookie:
+            cmd += ["-H", f"Cookie: {cookie}"]
+        code, out, _ = _run(cmd, timeout=timeout)
     finally:
         try:
             os.unlink(tf.name)
