@@ -194,7 +194,21 @@ user sees, then the real capability wired in behind each door.
    and version nmap identifies is cross-referenced to its known CVEs, and those CVEs feed the
    Pounce brick exactly like the web CVEs from Nuclei, so a vulnerable service maps straight
    to its Metasploit module as the loudest, confirm-before-launch step.
-11. **Later.** Exportable session report, authenticated testing of the private area, an
+11. **Session report (idea).** Turn a full session into one exportable report that pulls
+   together everything the session now produces. Planned contents:
+   - *Executive summary:* the target, the scope actually covered, and a count of confirmed
+     findings by severity, readable by a non-technical reader.
+   - *The map:* the site tree plus the server-side services from nmap, so the reader sees
+     the whole analyzed surface, web and server, in one picture.
+   - *Findings:* each confirmed weakness with its OWASP category, the page or service it sits
+     on, severity, impact and fix, the exact command to reproduce it by hand, and the raw
+     tool log as evidence. Doors that were tested and came back clean are listed too, so the
+     report shows what was checked, not only what failed.
+   - *Exploitation:* the Pounce results, including any session obtained, kept separate and
+     clearly marked as active exploitation.
+   - *Discovery trail:* which sources found what (passive URLs, crawl, brute force, nmap).
+   Exportable to HTML and PDF, bilingual English and French like the rest of the tool.
+12. **Later.** Authenticated testing of the private area, an
    authorization gate before active tests, live interception (mitmproxy), the
    known-vulnerability cross-reference by detected version, and broader catalog coverage
    of all ten OWASP categories.
