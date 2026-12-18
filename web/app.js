@@ -429,8 +429,7 @@ const RP_EXAMPLES = [
     variants: ["../../../../etc/passwd", "....//....//....//etc/passwd", "..%2f..%2f..%2fetc%2fpasswd", "/etc/passwd"] },
 ];
 
-function insertIntoBody(text) {
-  const ta = document.getElementById("rp-body");
+function insertIntoField(ta, text) {
   if (!ta) return;
   ta.focus();
   const s = ta.selectionStart != null ? ta.selectionStart : ta.value.length;
@@ -440,13 +439,18 @@ function insertIntoBody(text) {
   ta.setSelectionRange(pos, pos);
 }
 
-let RP_DETAIL_OPEN = null;
+function insertIntoBody(text) {
+  insertIntoField(document.getElementById("rp-body"), text);
+}
 
-function showExampleDetail(ex) {
-  const box = document.getElementById("rp-ex-detail");
+function _resolveTa(target) {
+  return typeof target === "function" ? target() : target;
+}
+
+function showExampleDetailInto(box, ex, targetTa) {
   if (!box) return;
-  if (RP_DETAIL_OPEN === ex.k) { box.hidden = true; RP_DETAIL_OPEN = null; return; }
-  RP_DETAIL_OPEN = ex.k;
+  if (box._openKey === ex.k) { box.hidden = true; box._openKey = null; return; }
+  box._openKey = ex.k;
   box.hidden = false;
   box.innerHTML = "";
   box.appendChild(el("div", "rp-ex-head", t("rp_ex_" + ex.k)));
@@ -458,19 +462,19 @@ function showExampleDetail(ex) {
     c.type = "button";
     c.textContent = vv;
     c.title = t("rp_ex_insert");
-    c.addEventListener("click", () => insertIntoBody(vv));
+    c.addEventListener("click", () => insertIntoField(_resolveTa(targetTa), vv));
     row.appendChild(c);
   }
   box.appendChild(row);
 }
 
-function renderRepeaterExamples() {
-  const wrap = document.getElementById("rp-examples");
+// Build the clickable payload examples (with per-example how-to) into `wrap`,
+// inserting into `targetTa`, with details shown in `detailBox`. Shared by the
+// Repeater and the capture Interceptor's edit box.
+function buildExamplesInto(wrap, targetTa, detailBox) {
   if (!wrap) return;
   wrap.innerHTML = "";
-  const detail = document.getElementById("rp-ex-detail");
-  if (detail) { detail.hidden = true; }
-  RP_DETAIL_OPEN = null;
+  if (detailBox) { detailBox.hidden = true; detailBox._openKey = null; }
   for (const ex of RP_EXAMPLES) {
     const group = el("span", "rp-ex-group");
     const b = el("button", "rp-ex");
@@ -478,17 +482,23 @@ function renderRepeaterExamples() {
     b.title = t("rp_ex_" + ex.k + "_h");
     b.appendChild(document.createTextNode(t("rp_ex_" + ex.k) + " "));
     b.appendChild(el("span", "rp-ex-code", ex.v));
-    b.addEventListener("click", () => insertIntoBody(ex.v));
+    b.addEventListener("click", () => insertIntoField(_resolveTa(targetTa), ex.v));
     const info = el("button", "rp-ex-info");
     info.type = "button";
     info.textContent = "i";
     info.setAttribute("aria-label", t("rp_ex_howto"));
     info.title = t("rp_ex_howto");
-    info.addEventListener("click", () => showExampleDetail(ex));
+    info.addEventListener("click", () => showExampleDetailInto(detailBox, ex, targetTa));
     group.appendChild(b);
     group.appendChild(info);
     wrap.appendChild(group);
   }
+}
+
+function renderRepeaterExamples() {
+  buildExamplesInto(document.getElementById("rp-examples"),
+                    document.getElementById("rp-body"),
+                    document.getElementById("rp-ex-detail"));
 }
 
 async function sendRepeater() {
@@ -886,6 +896,8 @@ function applyCaptureState() {
     b.classList.toggle("active", b.getAttribute("data-mode") === CAP_MODE));
   capEl("cap-mode-note").textContent =
     t(CAP_MODE === "intercept" ? "cap_intercept_note" : "cap_observe_note");
+  const ih = capEl("cap-intercept-help");
+  if (ih) ih.hidden = !(CAP_RUNNING && CAP_MODE === "intercept");
 }
 
 async function toggleCapturePower() {
@@ -1040,7 +1052,22 @@ async function editCap(id, card) {
     resolveCap(id, "forward", raw);
   });
   box.appendChild(reqLabel); box.appendChild(reqTa);
-  box.appendChild(bodyLabel); box.appendChild(bodyTa); box.appendChild(send);
+  box.appendChild(bodyLabel); box.appendChild(bodyTa);
+
+  // Same payload examples as the Repeater, inserted into whichever field has the
+  // cursor (the request line/URL for GET params, or the body for POST).
+  let lastField = (f.req_body ? bodyTa : reqTa);
+  reqTa.addEventListener("focus", () => { lastField = reqTa; });
+  bodyTa.addEventListener("focus", () => { lastField = bodyTa; });
+  const hint = el("div", "rp-hint");
+  hint.appendChild(el("span", "rp-hint-title", t("rp_examples_title")));
+  const exWrap = el("div", "rp-examples");
+  const exDetail = el("div", "rp-ex-detail"); exDetail.hidden = true;
+  hint.appendChild(exWrap); hint.appendChild(exDetail);
+  buildExamplesInto(exWrap, () => lastField, exDetail);
+  box.appendChild(hint);
+
+  box.appendChild(send);
   card.appendChild(box);
 }
 

@@ -202,6 +202,15 @@
 
       <div id="cap-body" class="cap-bodywrap" hidden>
         <div class="cap-feed">
+          <div id="cap-intercept-help" class="cap-ihelp" hidden>
+            <div class="cap-ihelp-title" data-i18n="cap_ih_title">Interceptor — each request stops here until you decide:</div>
+            <ul class="cap-ihelp-list">
+              <li><b data-i18n="cap_forward">Let through</b> — <span data-i18n="cap_ih_forward">send it unchanged, as if nothing happened.</span></li>
+              <li><b data-i18n="cap_drop">Block</b> — <span data-i18n="cap_ih_drop">cancel it; the server never receives it.</span></li>
+              <li><b data-i18n="cap_modify">Edit</b> — <span data-i18n="cap_ih_modify">change a value before it leaves: slip an SQL or XSS payload into a parameter or the body (examples are provided), then send it and read how the server answers.</span></li>
+            </ul>
+            <div class="cap-ihelp-note" data-i18n="cap_ih_note">Tip: a held request only waits about two minutes, then it is sent on its own so your browsing doesn't freeze.</div>
+          </div>
           <div id="cap-pending" class="cap-pending"></div>
           <table class="cap-table">
             <thead>

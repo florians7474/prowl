@@ -827,3 +827,9 @@ body {
 .cap-filter:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 .cap-hide { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); cursor: pointer; }
 .cap-hide input { cursor: pointer; }
+.cap-ihelp { margin-bottom: 12px; padding: 10px 12px; border: 1px solid #f3d9cc;
+  border-left: 3px solid var(--accent); border-radius: 8px; background: var(--accent-soft); }
+.cap-ihelp-title { font-size: 13px; font-weight: 700; color: var(--accent); margin-bottom: 6px; }
+.cap-ihelp-list { margin: 0; padding-left: 18px; font-size: 12px; line-height: 1.6; color: var(--text); }
+.cap-ihelp-list b { color: var(--text); }
+.cap-ihelp-note { margin-top: 6px; font-size: 11.5px; color: var(--muted); }
