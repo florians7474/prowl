@@ -848,9 +848,25 @@ def authz_check(url, probe=None):
 _CSRF_FIELD_RE = re.compile(
     r"csrf|xsrf|_token|(^|_)token|nonce|authenticity|verification|anti.?csrf|"
     r"__requestverification", re.I)
+# A submission is treated as *rejected* only on a clear signal — a rejecting
+# status code, or a phrase about a token actually failing. Loose words like
+# "csrf", "forbidden" or "error" are deliberately excluded: security-training
+# apps (Mutillidae, DVWA) print them in ordinary page text, which would make a
+# genuinely accepted forged request look blocked.
 _CSRF_REJECT_RE = re.compile(
-    r"csrf|forbidden|invalid token|token mismatch|missing token|bad request|"
-    r"denied|expired|not allowed|refus|interdit|jeton", re.I)
+    r"token\s*(mismatch|invalid|missing|required|expired|error)|"
+    r"(invalid|missing|bad|wrong|incorrect)\s*(csrf|token|nonce)|"
+    r"csrf\s*(validation|check|token)\s*(fail|error|invalid|mismatch)|"
+    r"request\s*forgery\s*(detected|blocked)", re.I)
+
+
+def _csrf_rejected(resp):
+    """True when the server clearly refused the submission (status or token error)."""
+    if resp is None:
+        return True
+    if resp.status_code in (401, 403, 419, 440) or resp.status_code >= 500:
+        return True
+    return bool(_CSRF_REJECT_RE.search(resp.text or ""))
 
 
 class _FormGrab(HTMLParser):
@@ -943,8 +959,7 @@ def csrf_check(url, probe=None):
         try:
             rp = requests.post(act_url, data=body, timeout=15,
                                headers=_hdrs(cross), allow_redirects=True)
-            rejected = rp.status_code == 403 or bool(_CSRF_REJECT_RE.search(rp.text or ""))
-            confirmed = rp.status_code < 400 and not rejected
+            confirmed = rp.status_code < 400 and not _csrf_rejected(rp)
             detail += " Cross-origin replay -> HTTP %d%s." % (
                 rp.status_code, " (accepted)" if confirmed else " (rejected/blocked)")
         except requests.RequestException:
@@ -971,8 +986,7 @@ def csrf_check(url, probe=None):
                     "Un jeton anti-CSRF est présent mais le rejeu de vérification n'a pas pu s'exécuter."),
             "Token field: " + real_token["name"])
 
-    rejected = rn.status_code == 403 or bool(_CSRF_REJECT_RE.search(rn.text or ""))
-    if not rejected and rn.status_code < 400:
+    if not _csrf_rejected(rn) and rn.status_code < 400:
         return _result("present",
             L(lang,
               "The form carries an anti-CSRF token (" + real_token["name"] + "), but submitting without it was still accepted — the token is not enforced server-side.",
