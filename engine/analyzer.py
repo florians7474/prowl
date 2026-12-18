@@ -66,6 +66,8 @@ class Finding:
     evidence: str = ""             # what was observed
     attacks: list = field(default_factory=list)
     probe: dict = None             # structured input a Phase 2 runner needs (forms)
+    title_fr: str = None           # French title (UI picks by language); None -> fall back to title
+    description_fr: str = None      # French description; None -> fall back to description
 
 
 class _FormInput:
@@ -188,8 +190,10 @@ def analyze(target_url: str) -> dict:
                 type="observation",
                 owasp="A04",
                 title="Target served over HTTP (not encrypted)",
+                title_fr="Cible servie en HTTP (non chiffré)",
                 entry_point=final_url,
                 description="Traffic to this target is not encrypted, so credentials and data can be read in transit.",
+                description_fr="Le trafic vers cette cible n'est pas chiffré, donc les identifiants et les données peuvent être lus en transit.",
                 evidence=f"Final URL uses scheme '{parsed.scheme}'.",
                 attacks=_attacks_for("observation"),
             )
@@ -200,8 +204,10 @@ def analyze(target_url: str) -> dict:
                 type="observation",
                 owasp="A04",
                 title="HTTPS without HSTS",
+                title_fr="HTTPS sans HSTS",
                 entry_point="Strict-Transport-Security header",
                 description="The site uses HTTPS but does not tell browsers to require it, leaving room for downgrade to HTTP.",
+                description_fr="Le site utilise HTTPS mais ne dit pas aux navigateurs de l'exiger, laissant la porte à un retour en HTTP.",
                 evidence="No Strict-Transport-Security response header.",
                 attacks=_attacks_for("observation"),
             )
@@ -215,8 +221,10 @@ def analyze(target_url: str) -> dict:
                 type="observation",
                 owasp="A02",
                 title=f"{len(missing)} security header(s) missing",
+                title_fr=f"{len(missing)} en-tête(s) de sécurité manquant(s)",
                 entry_point="Response headers",
                 description="Protective HTTP headers are absent, which weakens the browser-side defenses of the application.",
+                description_fr="Des en-têtes HTTP de protection sont absents, ce qui affaiblit les défenses côté navigateur de l'application.",
                 evidence="Missing: " + "; ".join(missing),
                 attacks=_attacks_for("observation"),
             )
@@ -230,8 +238,10 @@ def analyze(target_url: str) -> dict:
                 type="observation",
                 owasp="A02",
                 title="Cookies set without protective flags",
+                title_fr="Cookies définis sans drapeaux de protection",
                 entry_point="Set-Cookie header",
                 description="One or more cookies lack Secure, HttpOnly or SameSite, making them easier to steal or misuse.",
+                description_fr="Un ou plusieurs cookies n'ont pas Secure, HttpOnly ou SameSite, ce qui les rend plus faciles à voler ou détourner.",
                 evidence="; ".join(cookie_issues),
                 attacks=_attacks_for("observation"),
             )
@@ -248,8 +258,10 @@ def analyze(target_url: str) -> dict:
                 type="query_param",
                 owasp="A05",
                 title=f"{len(params)} URL parameter(s)",
+                title_fr=f"{len(params)} paramètre(s) d'URL",
                 entry_point=f"{final_url}",
                 description="Parameters carried in the URL are a prime target for injection and for broken access control when they hold identifiers.",
+                description_fr="Les paramètres portés dans l'URL sont une cible de choix pour l'injection et pour le contrôle d'accès défaillant quand ils contiennent des identifiants.",
                 evidence="Parameters: " + ", ".join(params.keys()),
                 attacks=_attacks_for("query_param"),
             )
@@ -268,8 +280,10 @@ def analyze(target_url: str) -> dict:
                     type="observation",
                     owasp="A01",
                     title="robots.txt reveals hidden paths",
+                    title_fr="robots.txt révèle des chemins cachés",
                     entry_point=robots_url,
                     description="robots.txt lists paths the owner wants hidden from search engines, which often points straight at sensitive areas.",
+                    description_fr="robots.txt liste des chemins que le propriétaire veut cacher des moteurs de recherche, ce qui pointe souvent droit vers des zones sensibles.",
                     evidence="Disallowed: " + ", ".join(interesting[:12]),
                     attacks=_attacks_for("observation"),
                 )
@@ -292,8 +306,10 @@ def analyze(target_url: str) -> dict:
                 type="version_disclosure",
                 owasp="A03",
                 title="Software versions disclosed",
+                title_fr="Versions de logiciels divulguées",
                 entry_point="Response headers / HTML",
                 description="The target reveals the exact version of software it runs, which can be matched against known vulnerabilities.",
+                description_fr="La cible révèle la version exacte des logiciels qu'elle utilise, que l'on peut recouper avec des vulnérabilités connues.",
                 evidence=label,
                 attacks=_attacks_for("version_disclosure"),
             )
@@ -311,8 +327,10 @@ def analyze(target_url: str) -> dict:
                 type="wordpress",
                 owasp="A03",
                 title="WordPress detected" + (f" (version {wp_version})" if wp_version else ""),
+                title_fr="WordPress détecté" + (f" (version {wp_version})" if wp_version else ""),
                 entry_point=final_url,
                 description="WordPress carries its own family of weaknesses: vulnerable plugins and themes, user enumeration and a known login page.",
+                description_fr="WordPress porte sa propre famille de faiblesses : extensions et thèmes vulnérables, énumération d'utilisateurs et une page de connexion connue.",
                 evidence="WordPress markers found in the page." + (f" Version {wp_version}." if wp_version else ""),
                 attacks=_attacks_for("wordpress"),
             )
@@ -327,8 +345,10 @@ def analyze(target_url: str) -> dict:
                     type="admin_endpoint",
                     owasp="A07",
                     title="WordPress admin login exposed",
+                    title_fr="Connexion admin WordPress exposée",
                     entry_point=wp_login,
                     description="The WordPress login page is reachable from the outside, the entry point for credential attacks.",
+                    description_fr="La page de connexion WordPress est accessible depuis l'extérieur, le point d'entrée des attaques d'identifiants.",
                     evidence=f"HEAD {wp_login} returned {lr.status_code}.",
                     attacks=_attacks_for("admin_endpoint"),
                 )
@@ -475,24 +495,30 @@ def _extract_forms(forms, page_url):
         if has_password:
             out.append(Finding(
                 type="login_form", owasp="A07", title="Login form",
+                title_fr="Formulaire de connexion",
                 entry_point=f"{method} {action}",
                 description="A credential form is the entry point for authentication attacks, worked through from quiet observation to loud brute force.",
+                description_fr="Un formulaire d'identifiants est le point d'entrée des attaques d'authentification, travaillé de l'observation discrète au brute force bruyant.",
                 evidence="Fields: " + (", ".join(names) or "unnamed"),
                 attacks=_attacks_for("login_form"), probe=probe,
             ))
         else:
             out.append(Finding(
                 type="form", owasp="A05", title="Input form",
+                title_fr="Formulaire de saisie",
                 entry_point=f"{method} {action}",
                 description="Any form that reaches the server is a candidate for injection and cross-site scripting.",
+                description_fr="Tout formulaire qui atteint le serveur est un candidat à l'injection et au cross-site scripting.",
                 evidence="Fields: " + (", ".join(names) or "unnamed"),
                 attacks=_attacks_for("form"), probe=probe,
             ))
         if has_file:
             out.append(Finding(
                 type="file_upload", owasp="A08", title="File upload field",
+                title_fr="Champ d'envoi de fichier",
                 entry_point=f"{method} {action}",
                 description="An upload point can let a crafted file reach the server, so its validation is worth testing.",
+                description_fr="Un point d'envoi peut laisser un fichier piégé atteindre le serveur, sa validation vaut donc d'être testée.",
                 evidence="A file input is present in this form.",
                 attacks=_attacks_for("file_upload"), probe=probe,
             ))
@@ -576,8 +602,10 @@ def _add_katana_findings(findings, endpoints, base_domain):
                 findings.append(Finding(
                     type="query_param", owasp="A05",
                     title=f"{len(meaningful)} URL parameter(s)",
+                    title_fr=f"{len(meaningful)} paramètre(s) d'URL",
                     entry_point=u,
                     description="Parameters carried in the URL are a prime target for injection and for broken access control when they hold identifiers.",
+                    description_fr="Les paramètres portés dans l'URL sont une cible de choix pour l'injection et pour le contrôle d'accès défaillant quand ils contiennent des identifiants.",
                     evidence="Parameters: " + ", ".join(meaningful),
                     attacks=_attacks_for("query_param"),
                 ))
@@ -587,8 +615,10 @@ def _add_katana_findings(findings, endpoints, base_domain):
             findings.append(Finding(
                 type="admin_endpoint", owasp="A07",
                 title="Admin or login endpoint",
+                title_fr="Point d'entrée d'administration ou de connexion",
                 entry_point=u,
                 description="An authentication endpoint reachable from outside is the entry point for credential attacks.",
+                description_fr="Un point d'authentification accessible depuis l'extérieur est le point d'entrée des attaques d'identifiants.",
                 evidence=f"Discovered during crawl: {p.path}",
                 attacks=_attacks_for("admin_endpoint"),
             ))

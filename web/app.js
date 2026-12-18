@@ -198,19 +198,26 @@ function renderDetail() {
   }
 }
 
+// A finding's title/description, in the current language when the backend
+// supplied a French variant (generated nuclei titles have none → English).
+function findingText(f, field) {
+  const fr = f[field + "_fr"];
+  return (LANG === "fr" && fr) ? fr : f[field];
+}
+
 function buildFinding(f) {
   const wrap = el("div", "finding");
 
   const head = el("div", "finding-head");
   const titleBox = el("div");
-  titleBox.appendChild(el("div", "finding-title", f.title));
+  titleBox.appendChild(el("div", "finding-title", findingText(f, "title")));
   titleBox.appendChild(el("div", "finding-entry", f.entry_point));
   head.appendChild(titleBox);
   head.addEventListener("click", () => wrap.classList.toggle("open"));
   wrap.appendChild(head);
 
   const body = el("div", "finding-body");
-  body.appendChild(el("div", "finding-desc", f.description));
+  body.appendChild(el("div", "finding-desc", findingText(f, "description")));
   if (f.evidence) body.appendChild(el("div", "finding-ev", f.evidence));
 
   // Repeater: only for findings that map to a real HTTP request.
