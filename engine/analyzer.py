@@ -541,10 +541,11 @@ def _extract_forms(forms, page_url):
     return out
 
 
-FORM_HINTS = ("login", "signin", "user", "account", "search", "contact", "admin", "index.php")
+FORM_HINTS = ("login", "signin", "user", "account", "search", "contact", "admin",
+              "index.php", "upload", "file")
 
 
-def _add_forms_from_crawl(sess, endpoints, base_domain, findings, limit=20):
+def _add_forms_from_crawl(sess, endpoints, base_domain, findings, limit=30):
     """Fetch a bounded sample of crawled app pages and detect forms on them, so
     form-based attack surface (not just the homepage) is covered."""
     existing = {
@@ -556,6 +557,8 @@ def _add_forms_from_crawl(sess, endpoints, base_domain, findings, limit=20):
         low = u.lower()
         s = 1 if urlparse(u).query else 0
         s += sum(1 for kw in FORM_HINTS if kw in low)
+        if "upload" in low or "file" in low:
+            s += 4  # strongly prioritise upload pages (easy to miss, high value)
         return -s  # higher score first
 
     candidates = []
