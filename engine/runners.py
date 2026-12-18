@@ -1116,8 +1116,8 @@ def cve_lookup_general(url, probe=None):
             worst = max(worst, max((it["score"] or 0) for it in top))
             lead = top[0]
             sc = ("CVSS %.1f" % lead["score"]) if lead["score"] is not None else "CVSS n/a"
-            hits.append("%s %s — %d known (top %s, %s): %s"
-                        % (name, version, res.get("total", len(top)), lead["id"], sc, lead["summary"][:110]))
+            hits.append("• %s %s — %d known. Top: %s (%s)"
+                        % (name, version, res.get("total", len(top)), lead["id"], sc))
 
     if not checked:
         return _result("inconclusive",
