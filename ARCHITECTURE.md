@@ -178,9 +178,11 @@ user sees, then the real capability wired in behind each door.
 9. **Sitemap view (idea).** A second lens on the Phase 1 findings, complementary to the
    OWASP view: an org-chart / tree of the whole site, rebuilt from the discovered URLs.
    Clicking a page unfolds everything testable on it (its forms, parameters and OWASP doors,
-   with the same checklists and noise levels). Facet buttons above the tree filter it, for
-   example "Form" shows only pages that carry a form, and likewise for parameters, admin
-   pages and uploads. Mostly a front-end view over data Phase 1 already collects.
+   with the same checklists and noise levels). Facet buttons above the tree highlight in
+   place rather than filter: the whole tree stays visible and clicking "Form" lights up
+   every page that carries a form, and likewise for parameters, admin pages and uploads, so
+   the matching pages stand out without losing the context of the full site. Mostly a
+   front-end view over data Phase 1 already collects.
 10. **Later.** Exportable session report, authenticated testing of the private area, an
    authorization gate before active tests, live interception (mitmproxy), the
    known-vulnerability cross-reference by detected version, and broader catalog coverage
