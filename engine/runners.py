@@ -762,29 +762,36 @@ def _upload_data(fields, file_field):
 
 
 def _upload_candidate_urls(action, page, text, fname):
-    """Guess where an uploaded file might be reachable, to test execution."""
+    """Guess where an uploaded file might be reachable, to test execution.
+    Reads any path the response reveals (including ../ relative ones) and adds the
+    usual upload locations, so apps like DVWA (hackable/uploads/) are covered."""
     cands = []
     seen = set()
+    base = page or action
+    text = text or ""
 
     def add(u):
         if u and u not in seen:
             seen.add(u)
             cands.append(u)
 
-    # 1) a path to the filename mentioned in the response
-    for m in re.findall(r'([^\s"\'<>()]*' + re.escape(fname) + r')', text or ""):
-        add(urljoin(page or action, m))
-    # 2) common upload locations, relative to the page and the action
-    base = page or action
+    # 1) an explicit path to the filename that the response printed (handles ../ and absolute)
+    for m in re.findall(r'([\w./~-]*' + re.escape(fname) + r')', text):
+        add(urljoin(base, m))
+    # 2) an uploads directory the response mentions, joined with the filename
+    for d in re.findall(r'([\w./~-]*uploads?/)', text, re.I):
+        add(urljoin(base, d + fname))
+    # 3) common upload locations, relative to the page and the host root
     bdir = base.rsplit("/", 1)[0] + "/"
     p = urlparse(base)
     root = f"{p.scheme}://{p.netloc}/"
     for prefix in (bdir, root):
-        for sub in ("", "uploads/", "files/", "upload/", "tmp/"):
+        for sub in ("", "uploads/", "upload/", "files/", "tmp/",
+                    "hackable/uploads/", "../hackable/uploads/", "../../hackable/uploads/"):
             add(urljoin(prefix, sub + fname))
     # keep only same-host candidates
     host = urlparse(base).netloc
-    return [u for u in cands if urlparse(u).netloc == host][:12]
+    return [u for u in cands if urlparse(u).netloc == host][:20]
 
 
 def upload_type_check(url, probe=None):
