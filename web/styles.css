@@ -39,7 +39,24 @@ body {
   border-bottom: 1px solid var(--border);
   padding: 16px 22px;
   background: var(--panel);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
 }
+.lang-toggle {
+  flex-shrink: 0;
+  font-family: var(--mono);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border: 1px solid #e9c3b2;
+  border-radius: 7px;
+  padding: 5px 12px;
+  cursor: pointer;
+}
+.lang-toggle:hover { background: #fbe7dc; }
 .brand { display: flex; align-items: baseline; gap: 12px; }
 .brand-mark {
   font-weight: 700;

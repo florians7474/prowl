@@ -10,8 +10,9 @@
   <header class="topbar">
     <div class="brand">
       <span class="brand-mark">prowl</span>
-      <span class="brand-tag">guided web security testing</span>
+      <span class="brand-tag" data-i18n="brand_tag">guided web security testing</span>
     </div>
+    <button id="lang-toggle" class="lang-toggle" type="button" aria-label="Switch language">FR</button>
   </header>
 
   <main class="wrap">
@@ -20,21 +21,22 @@
         id="target-url"
         type="text"
         placeholder="Enter a target URL or IP you are authorized to test"
+        data-i18n-ph="target_placeholder"
         spellcheck="false"
         aria-label="Target URL" />
-      <button id="analyze-btn" type="submit">Analyze</button>
+      <button id="analyze-btn" type="submit" data-i18n="analyze">Analyze</button>
     </form>
 
     <div class="options">
-      <label for="sql-level">SQL test depth</label>
+      <label for="sql-level" data-i18n="sql_depth">SQL test depth</label>
       <select id="sql-level" aria-label="sqlmap level">
-        <option value="1">1 · fastest</option>
-        <option value="2" selected>2 · balanced</option>
-        <option value="3">3 · thorough</option>
-        <option value="4">4 · deep (aggressive)</option>
-        <option value="5">5 · exhaustive (aggressive)</option>
+        <option value="1" data-i18n="sql_1">1 · fastest</option>
+        <option value="2" selected data-i18n="sql_2">2 · balanced</option>
+        <option value="3" data-i18n="sql_3">3 · thorough</option>
+        <option value="4" data-i18n="sql_4">4 · deep (aggressive)</option>
+        <option value="5" data-i18n="sql_5">5 · exhaustive (aggressive)</option>
       </select>
-      <span class="options-note">higher finds more but is slower, noisier and more aggressive</span>
+      <span class="options-note" data-i18n="options_note">higher finds more but is slower, noisier and more aggressive</span>
     </div>
 
     <div id="progress" class="progress"><div class="progress-bar"></div></div>
@@ -50,12 +52,12 @@
     </div>
 
     <p class="legend">
-      Analysis is near-silent: Prowl visits the target like an ordinary visitor and
+      <span data-i18n="legend">Analysis is near-silent: Prowl visits the target like an ordinary visitor and
       reports the doors worth trying, not confirmed vulnerabilities. Noise levels apply
-      to the tests you choose to run next:
-      <span class="noise silent">silent</span>
-      <span class="noise moderate">moderate</span>
-      <span class="noise noisy">noisy</span>
+      to the tests you choose to run next:</span>
+      <span class="noise silent" data-i18n="noise_silent">silent</span>
+      <span class="noise moderate" data-i18n="noise_moderate">moderate</span>
+      <span class="noise noisy" data-i18n="noise_noisy">noisy</span>
     </p>
   </main>
 
@@ -63,8 +65,8 @@
   <div id="repeater" class="repeater hidden" role="dialog" aria-label="Repeater">
     <div class="rp-panel">
       <div class="rp-head">
-        <span class="rp-title">Repeater</span>
-        <span class="rp-sub">Edit the request, send it, read the response.</span>
+        <span class="rp-title" data-i18n="rp_title">Repeater</span>
+        <span class="rp-sub" data-i18n="rp_sub">Edit the request, send it, read the response.</span>
         <button id="rp-close" class="rp-close" type="button" aria-label="Close">×</button>
       </div>
       <div class="rp-body">
@@ -74,16 +76,16 @@
               <option>GET</option><option>POST</option><option>PUT</option>
               <option>PATCH</option><option>DELETE</option><option>HEAD</option>
             </select>
-            <input id="rp-url" type="text" placeholder="https://target/path" spellcheck="false" aria-label="URL" />
-            <button id="rp-send" type="button">Send</button>
+            <input id="rp-url" type="text" placeholder="https://target/path" data-i18n-ph="rp_url_ph" spellcheck="false" aria-label="URL" />
+            <button id="rp-send" type="button" data-i18n="rp_send">Send</button>
           </div>
-          <label class="rp-label">Headers</label>
+          <label class="rp-label" data-i18n="rp_headers">Headers</label>
           <textarea id="rp-headers" class="rp-area" spellcheck="false" rows="4" aria-label="Headers"></textarea>
-          <label class="rp-label">Body</label>
+          <label class="rp-label" data-i18n="rp_body">Body</label>
           <textarea id="rp-body" class="rp-area" spellcheck="false" rows="4" aria-label="Body"></textarea>
         </div>
         <div class="rp-response">
-          <label class="rp-label">Response</label>
+          <label class="rp-label" data-i18n="rp_response">Response</label>
           <div id="rp-status" class="rp-status"></div>
           <pre id="rp-out" class="rp-out"></pre>
         </div>
@@ -95,17 +97,18 @@
   <div id="intruder" class="repeater hidden" role="dialog" aria-label="Intruder">
     <div class="rp-panel">
       <div class="rp-head">
-        <span class="rp-title">Intruder</span>
-        <span class="rp-sub">Fire a wordlist at the FUZZ position. Noisy.</span>
+        <span class="rp-title" data-i18n="in_title">Intruder</span>
+        <span class="rp-sub" data-i18n="in_sub">Fire a wordlist at the FUZZ position. Noisy.</span>
         <button id="in-close" class="rp-close" type="button" aria-label="Close">×</button>
       </div>
       <div class="in-body">
         <div class="rp-row">
-          <input id="in-url" type="text" placeholder="https://target/FUZZ" spellcheck="false" aria-label="URL with FUZZ" />
-          <button id="in-run" type="button">Run</button>
+          <input id="in-url" type="text" placeholder="https://target/FUZZ" data-i18n-ph="in_url_ph" spellcheck="false" aria-label="URL with FUZZ" />
+          <button id="in-run" type="button" data-i18n="in_run">Run</button>
         </div>
-        <label class="rp-label">Words (one per line, optional)</label>
+        <label class="rp-label" data-i18n="in_words_label">Words (one per line, optional)</label>
         <textarea id="in-words" class="rp-area" spellcheck="false" rows="3"
+          data-i18n-ph="in_words_ph"
           placeholder="Leave empty to use the built-in list of ~240 common paths. Put FUZZ in the URL above to mark where each word goes."></textarea>
         <div id="in-status" class="rp-status"></div>
         <div id="in-results" class="in-results"></div>
@@ -113,6 +116,7 @@
     </div>
   </div>
 
+  <script src="/i18n.js"></script>
   <script src="/app.js"></script>
 </body>
 </html>

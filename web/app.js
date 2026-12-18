@@ -9,36 +9,72 @@ const tilesEl = document.getElementById("tiles");
 const detailEl = document.getElementById("detail");
 const progressEl = document.getElementById("progress");
 
-const SCAN_PHASES = [
-  "Fetching the target…",
-  "Fingerprinting technologies…",
-  "Crawling the site with katana…",
-  "Running nuclei detections…",
-  "Mapping findings to OWASP…",
-];
+// ---- i18n ----
+const I18N = window.PROWL_I18N || { en: { ui: {} }, fr: { ui: {} } };
+let LANG = (() => { try { return localStorage.getItem("prowl_lang") || "en"; } catch (e) { return "en"; } })();
+
+function t(key, ...args) {
+  const cur = I18N[LANG] && I18N[LANG].ui ? I18N[LANG].ui[key] : undefined;
+  const en = I18N.en && I18N.en.ui ? I18N.en.ui[key] : undefined;
+  const v = cur !== undefined ? cur : en;
+  if (v === undefined) return key;
+  return typeof v === "function" ? v(...args) : v;
+}
+function owaspField(cid, meta, field) {
+  if (LANG === "fr" && I18N.fr.owasp && I18N.fr.owasp[cid] && I18N.fr.owasp[cid][field] !== undefined) {
+    return I18N.fr.owasp[cid][field];
+  }
+  return meta[field];
+}
+function attackField(a, field) {
+  if (LANG === "fr" && I18N.fr.attacks && I18N.fr.attacks[a.id] && I18N.fr.attacks[a.id][field] !== undefined) {
+    return I18N.fr.attacks[a.id][field];
+  }
+  return a[field];
+}
+function applyStaticI18n() {
+  document.querySelectorAll("[data-i18n]").forEach((n) => { n.textContent = t(n.getAttribute("data-i18n")); });
+  document.querySelectorAll("[data-i18n-ph]").forEach((n) => { n.setAttribute("placeholder", t(n.getAttribute("data-i18n-ph"))); });
+}
+function setLang(lang) {
+  LANG = lang;
+  try { localStorage.setItem("prowl_lang", lang); } catch (e) {}
+  document.documentElement.lang = lang;
+  document.getElementById("lang-toggle").textContent = t("lang_toggle");
+  applyStaticI18n();
+  renderTiles();
+  renderDetail();
+  if (lastData) renderSummary(lastData);
+}
+
+function scanPhases() {
+  return [t("phase_fetch"), t("phase_fingerprint"), t("phase_crawl"), t("phase_nuclei"), t("phase_map")];
+}
 let phaseTimer = null;
 let elapsedTimer = null;
+let lastData = null;
 
 function startScanning() {
   progressEl.classList.add("on");
   statusEl.classList.remove("error");
   statusEl.classList.add("scanning");
-  button.textContent = "Analyzing…";
+  button.textContent = t("analyzing");
   const start = Date.now();
+  const phases = scanPhases();
   let i = 0;
-  statusEl.textContent = SCAN_PHASES[0];
+  statusEl.textContent = phases[0];
   phaseTimer = setInterval(() => {
-    if (i < SCAN_PHASES.length - 1) {
+    if (i < phases.length - 1) {
       i += 1;
-      statusEl.textContent = SCAN_PHASES[i];
+      statusEl.textContent = phases[i];
     }
   }, 3500);
   // Once the scripted phases are done the tool scans are still running, so show an
   // honest elapsed timer instead of a label that looks frozen.
   elapsedTimer = setInterval(() => {
-    if (i >= SCAN_PHASES.length - 1) {
+    if (i >= phases.length - 1) {
       const s = Math.round((Date.now() - start) / 1000);
-      statusEl.textContent = `Running tool scans (katana, nuclei)… ${s}s. This can take a minute or two.`;
+      statusEl.textContent = t("tool_scans", s);
     }
   }, 1000);
 }
@@ -46,7 +82,7 @@ function startScanning() {
 function stopScanning() {
   progressEl.classList.remove("on");
   statusEl.classList.remove("scanning");
-  button.textContent = "Analyze";
+  button.textContent = t("analyze");
   if (phaseTimer) {
     clearInterval(phaseTimer);
     phaseTimer = null;
@@ -103,7 +139,7 @@ async function loadCatalog() {
     }
     renderTiles();
   } catch (e) {
-    statusEl.textContent = "Could not load the category catalog.";
+    statusEl.textContent = t("catalog_error");
   }
 }
 
@@ -120,7 +156,7 @@ function renderTiles() {
     if (selected === cid) tile.classList.add("active");
 
     tile.appendChild(el("span", "tile-id", cid));
-    tile.appendChild(el("span", "tile-short", entry.category.short || entry.category.name));
+    tile.appendChild(el("span", "tile-short", owaspField(cid, entry.category, "short") || owaspField(cid, entry.category, "name")));
     const badge = el("span", "tile-count", count ? String(count) : "0");
     tile.appendChild(badge);
 
@@ -146,12 +182,12 @@ function renderDetail() {
 
   const head = el("div", "detail-head");
   head.appendChild(el("span", "detail-id", meta.id));
-  head.appendChild(el("span", "detail-name", meta.name));
+  head.appendChild(el("span", "detail-name", owaspField(selected, meta, "name")));
   detailEl.appendChild(head);
-  detailEl.appendChild(el("div", "detail-summary", meta.summary));
+  detailEl.appendChild(el("div", "detail-summary", owaspField(selected, meta, "summary")));
 
   if (!entry.findings.length) {
-    detailEl.appendChild(el("div", "empty", "No findings in this category yet. Analyze a target to populate it."));
+    detailEl.appendChild(el("div", "empty", t("no_findings")));
   } else {
     for (const f of entry.findings) detailEl.appendChild(buildFinding(f));
   }
@@ -175,7 +211,7 @@ function buildFinding(f) {
   // Repeater: only for findings that map to a real HTTP request.
   const req0 = requestFromFinding(f);
   if (req0) {
-    const rpBtn = el("button", "repeater-open", "Send to Repeater");
+    const rpBtn = el("button", "repeater-open", t("send_to_repeater"));
     rpBtn.type = "button";
     rpBtn.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -185,7 +221,7 @@ function buildFinding(f) {
   }
 
   if (f.attacks && f.attacks.length) {
-    body.appendChild(el("div", "steps-label", "What a pentester tries, in order"));
+    body.appendChild(el("div", "steps-label", t("steps_label")));
     f.attacks.forEach((a, i) => body.appendChild(buildStep(a, i + 1, f.type, f.entry_point, f.probe)));
   }
   wrap.appendChild(body);
@@ -198,42 +234,35 @@ function buildStep(a, num, ftype, entryPoint, probe) {
 
   const main = el("div", "step-main");
   const top = el("div", "step-top");
-  top.appendChild(el("span", "step-name", a.name));
-  top.appendChild(el("span", "noise " + a.noise, a.noise));
+  top.appendChild(el("span", "step-name", attackField(a, "name")));
+  top.appendChild(el("span", "noise " + a.noise, t("noise_" + a.noise)));
 
   const hasTarget = /^https?:/.test(entryPoint || "") || (probe && (probe.page || probe.target));
   const runnable = a.status !== "observed" && CAPS.has(ftype + "|" + a.id) && hasTarget;
   if (runnable) {
-    const btn = el("button", "test-btn", "Test");
+    const btn = el("button", "test-btn", t("test"));
     btn.addEventListener("click", () => runTest(btn, main, ftype, a, entryPoint, probe));
     top.appendChild(btn);
   } else {
-    const runBtn = el("button", "step-run", a.status === "observed" ? "observed" : "planned");
+    const runBtn = el("button", "step-run", a.status === "observed" ? t("observed") : t("planned"));
     runBtn.disabled = true;
-    runBtn.title = a.status === "observed"
-      ? "Confirmed during analysis"
-      : "Guided testing for this step is coming in a later version";
+    runBtn.title = a.status === "observed" ? t("title_observed") : t("title_planned");
     top.appendChild(runBtn);
   }
 
   main.appendChild(top);
-  main.appendChild(el("div", "step-exp", a.explanation));
+  main.appendChild(el("div", "step-exp", attackField(a, "explanation")));
   step.appendChild(main);
   return step;
 }
 
-const VERDICTS = {
-  present: "Confirmed",
-  not_present: "Not found",
-  inconclusive: "Inconclusive",
-  info: "Mapped",
-  unsupported: "Not wired",
-  error: "Error",
-};
+function verdictLabel(v) {
+  return t("v_" + (v || "result"));
+}
 
 async function runTest(btn, main, ftype, a, url, probe) {
   btn.disabled = true;
-  btn.textContent = "Testing…";
+  btn.textContent = t("testing");
   btn.classList.add("testing");
   const old = main.querySelector(".test-result");
   if (old) old.remove();
@@ -253,10 +282,10 @@ async function runTest(btn, main, ftype, a, url, probe) {
     });
     data = await res.json();
   } catch (err) {
-    data = { verdict: "error", summary: "Could not reach the engine: " + err.message, evidence: "" };
+    data = { verdict: "error", summary: t("engine_unreachable") + err.message, evidence: "" };
   } finally {
     btn.disabled = false;
-    btn.textContent = "Test";
+    btn.textContent = t("test");
     btn.classList.remove("testing");
   }
   main.appendChild(renderTestResult(data));
@@ -266,7 +295,7 @@ function renderTestResult(data) {
   const box = el("div", "test-result " + (data.verdict || "error"));
 
   const head = el("div", "tr-head");
-  head.appendChild(el("span", "tr-verdict", VERDICTS[data.verdict] || "Result"));
+  head.appendChild(el("span", "tr-verdict", verdictLabel(data.verdict)));
   if (data.severity) {
     head.appendChild(el("span", "tr-sev sev-" + data.severity.toLowerCase(), data.severity));
   }
@@ -276,20 +305,20 @@ function renderTestResult(data) {
 
   if (data.impact) {
     const imp = el("div", "tr-block");
-    imp.appendChild(el("div", "tr-block-label", "What this lets an attacker do"));
+    imp.appendChild(el("div", "tr-block-label", t("block_impact")));
     imp.appendChild(el("div", "tr-block-text", data.impact));
     box.appendChild(imp);
   }
   if (data.fix) {
     const fix = el("div", "tr-block tr-fix");
-    fix.appendChild(el("div", "tr-block-label", "How to fix it"));
+    fix.appendChild(el("div", "tr-block-label", t("block_fix")));
     fix.appendChild(el("div", "tr-block-text", data.fix));
     box.appendChild(fix);
   }
 
   if (data.reproduce) {
     const rep = el("div", "tr-block tr-repro");
-    rep.appendChild(el("div", "tr-block-label", "Reproduce it yourself"));
+    rep.appendChild(el("div", "tr-block-label", t("block_repro")));
     if (data.explain) rep.appendChild(el("div", "tr-block-text", data.explain));
     const cmd = el("code", "tr-cmd", data.reproduce);
     rep.appendChild(cmd);
@@ -298,7 +327,7 @@ function renderTestResult(data) {
 
   if (data.evidence) {
     const det = el("details", "tr-log");
-    det.appendChild(el("summary", null, "Technical log"));
+    det.appendChild(el("summary", null, t("block_log")));
     det.appendChild(el("pre", "tr-ev", data.evidence));
     box.appendChild(det);
   }
@@ -357,7 +386,7 @@ async function sendRepeater() {
   const statusEl2 = document.getElementById("rp-status");
   const out = document.getElementById("rp-out");
   btn.disabled = true;
-  btn.textContent = "Sending…";
+  btn.textContent = t("rp_sending");
   statusEl2.textContent = "";
   statusEl2.className = "rp-status";
   out.textContent = "";
@@ -374,7 +403,7 @@ async function sendRepeater() {
     });
     const data = await res.json();
     if (!data.ok) {
-      statusEl2.textContent = data.error || "Request failed.";
+      statusEl2.textContent = data.error || t("rp_failed");
       statusEl2.classList.add("err");
       return;
     }
@@ -382,13 +411,13 @@ async function sendRepeater() {
     statusEl2.classList.add(cls);
     statusEl2.textContent = `${data.status} ${data.reason} · ${data.size} bytes · ${data.elapsed_ms} ms`;
     const hdrs = Object.entries(data.headers || {}).map(([k, v]) => `${k}: ${v}`).join("\n");
-    out.textContent = hdrs + "\n\n" + (data.body || "") + (data.truncated ? "\n\n[response truncated]" : "");
+    out.textContent = hdrs + "\n\n" + (data.body || "") + (data.truncated ? "\n\n" + t("truncated") : "");
   } catch (err) {
-    statusEl2.textContent = "Could not reach the engine: " + err.message;
+    statusEl2.textContent = t("engine_unreachable") + err.message;
     statusEl2.classList.add("err");
   } finally {
     btn.disabled = false;
-    btn.textContent = "Send";
+    btn.textContent = t("rp_send");
   }
 }
 
@@ -404,15 +433,16 @@ document.addEventListener("keydown", (e) => {
 function renderSummary(data) {
   summaryEl.classList.remove("hidden");
   summaryEl.innerHTML = "";
-  const t = data.target;
-  summaryEl.appendChild(el("h2", null, t.final_url || t.url));
+  const tg = data.target;
+  summaryEl.appendChild(el("h2", null, tg.final_url || tg.url));
   const active = (data.stats.tools && Object.values(data.stats.tools).filter(Boolean).length) || 0;
-  const engine = data.stats.tech_engine === "webanalyze" ? "webanalyze" : "baseline (no tools installed)";
+  const engine = data.stats.tech_engine === "webanalyze" ? "webanalyze" : t("meta_baseline");
+  const noise = t("noise_" + data.stats.analysis_noise);
   const used = (data.stats.tools_used && data.stats.tools_used.length)
-    ? ` · using ${data.stats.tools_used.join(", ")}`
+    ? ` · ${t("meta_using")} ${data.stats.tools_used.join(", ")}`
     : "";
   summaryEl.appendChild(el("div", "meta",
-    `status ${t.status} · ${t.scheme} · ${data.stats.findings} finding(s) · noise: ${data.stats.analysis_noise} · detection: ${engine} · ${active} tool(s) active${used}`));
+    `${t("meta_status")} ${tg.status} · ${tg.scheme} · ${data.stats.findings} ${t("meta_findings")} · ${t("meta_noise")}: ${noise} · ${t("meta_detection")}: ${engine} · ${active} ${t("meta_tools_active")}${used}`));
 
   if (data.technologies && data.technologies.length) {
     const chips = el("div", "chips");
@@ -428,9 +458,9 @@ function renderSummary(data) {
   // Intruder entry point: fuzz for hidden paths on this host.
   if (INTRUDER_OK) {
     let origin = "";
-    try { origin = new URL(t.final_url || t.url).origin; } catch (e) { origin = ""; }
+    try { origin = new URL(tg.final_url || tg.url).origin; } catch (e) { origin = ""; }
     if (origin) {
-      const fuzzBtn = el("button", "intruder-open", "Fuzz for hidden paths");
+      const fuzzBtn = el("button", "intruder-open", t("fuzz_paths"));
       fuzzBtn.type = "button";
       fuzzBtn.addEventListener("click", () => openIntruder(origin + "/FUZZ"));
       summaryEl.appendChild(fuzzBtn);
@@ -458,8 +488,8 @@ async function runIntruder() {
   const st = document.getElementById("in-status");
   const box = document.getElementById("in-results");
   btn.disabled = true;
-  btn.textContent = "Running…";
-  st.textContent = "Fuzzing… this fires many requests and can take a minute.";
+  btn.textContent = t("in_running");
+  st.textContent = t("in_fuzzing");
   st.className = "rp-status";
   box.innerHTML = "";
   try {
@@ -473,20 +503,20 @@ async function runIntruder() {
     });
     const data = await res.json();
     if (!data.ok) {
-      st.textContent = data.error || "Fuzzing failed.";
+      st.textContent = data.error || t("in_failed");
       st.classList.add("err");
       return;
     }
-    st.textContent = `Tried ${data.tried} payloads · ${data.hits.length} hit(s) that stand out.`;
+    st.textContent = t("in_tried", data.tried, data.hits.length);
     if (!data.hits.length) {
-      box.appendChild(el("div", "in-empty", "Nothing stood out. Try a bigger wordlist, or a different FUZZ position."));
+      box.appendChild(el("div", "in-empty", t("in_empty")));
       return;
     }
     const table = el("div", "in-table");
     const head = el("div", "in-hit in-hit-head");
-    head.appendChild(el("span", "in-payload", "Payload"));
-    head.appendChild(el("span", "in-code", "Status"));
-    head.appendChild(el("span", "in-size", "Size"));
+    head.appendChild(el("span", "in-payload", t("in_payload")));
+    head.appendChild(el("span", "in-code", t("in_status")));
+    head.appendChild(el("span", "in-size", t("in_size")));
     table.appendChild(head);
     for (const h of data.hits) {
       const row = el("div", "in-hit");
@@ -498,11 +528,11 @@ async function runIntruder() {
     }
     box.appendChild(table);
   } catch (err) {
-    st.textContent = "Could not reach the engine: " + err.message;
+    st.textContent = t("engine_unreachable") + err.message;
     st.classList.add("err");
   } finally {
     btn.disabled = false;
-    btn.textContent = "Run";
+    btn.textContent = t("in_run");
   }
 }
 
@@ -530,10 +560,11 @@ form.addEventListener("submit", async (e) => {
     const data = await res.json();
     if (!data.ok) {
       statusEl.classList.add("error");
-      statusEl.textContent = data.error || "Analysis failed.";
+      statusEl.textContent = data.error || t("analysis_failed");
       return;
     }
-    statusEl.textContent = `Done. ${data.stats.findings} door(s) to try across ${data.stats.pages_fetched} page(s) fetched.`;
+    lastData = data;
+    statusEl.textContent = t("done", data.stats.findings, data.stats.pages_fetched);
     renderSummary(data);
     grouped = data.findings_by_category || grouped;
     // Auto-open the first category that has findings.
@@ -543,12 +574,18 @@ form.addEventListener("submit", async (e) => {
   } catch (err) {
     stopScanning();
     statusEl.classList.add("error");
-    statusEl.textContent = "Could not reach the engine: " + err.message;
+    statusEl.textContent = t("engine_unreachable") + err.message;
   } finally {
     stopScanning();
     button.disabled = false;
   }
 });
+
+// Language: apply the stored choice to the static UI and wire the toggle.
+document.documentElement.lang = LANG;
+document.getElementById("lang-toggle").textContent = t("lang_toggle");
+document.getElementById("lang-toggle").addEventListener("click", () => setLang(LANG === "en" ? "fr" : "en"));
+applyStaticI18n();
 
 loadCatalog();
 loadCapabilities();
