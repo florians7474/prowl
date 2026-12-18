@@ -153,6 +153,17 @@ class ResolveRequest(BaseModel):
     raw: str | None = None
 
 
+@app.on_event("startup")
+async def _start_capture_proxy():
+    """Start the capture proxy as soon as the engine boots, so the port is always
+    listening. A browser pointed at it then works immediately, and never gets a
+    'proxy connection failed' because the proxy happened to be off."""
+    try:
+        await capture.start(host="0.0.0.0", port=_PROXY_PORT)
+    except Exception:
+        pass
+
+
 @app.get("/api/capture/status")
 def capture_status():
     return capture.status()

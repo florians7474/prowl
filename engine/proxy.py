@@ -16,9 +16,15 @@ from __future__ import annotations
 
 import asyncio
 import itertools
+import os
 import time
 from collections import OrderedDict
 from urllib.parse import urlsplit
+
+# Prowl's own UI/API runs on this port. Traffic to it (the interface polling its
+# own capture feed, loading assets, etc.) is skipped so it does not flood the feed
+# when the browser routes everything through the proxy.
+ENGINE_PORT = int(os.environ.get("PROWL_PORT", "8787"))
 
 # Hop-by-hop headers that must not be forwarded verbatim.
 _HOP = {
@@ -212,6 +218,9 @@ async def _handle_http(client_reader, client_writer, request_line, headers, left
                 break
             body += chunk
 
+    # Skip Prowl's own interface/API traffic so it doesn't flood the feed.
+    internal = (port == ENGINE_PORT)
+
     fid = next(_counter)
     flow = {
         "id": fid, "time": time.time(), "method": method, "scheme": scheme,
@@ -221,9 +230,13 @@ async def _handle_http(client_reader, client_writer, request_line, headers, left
                                    if k.lower() not in _HOP),
         "req_body": body[:MAX_BODY_STORE].decode("latin-1", "replace"),
     }
-    _store(flow)
+    if not internal:
+        _store(flow)
 
-    action, method, path, headers, body = await _maybe_hold(flow, method, path, headers, body)
+    if internal:
+        action = "forward"
+    else:
+        action, method, path, headers, body = await _maybe_hold(flow, method, path, headers, body)
     if action == "drop":
         flow["state"] = "dropped"
         try:
