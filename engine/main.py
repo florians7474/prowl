@@ -37,7 +37,9 @@ async def _no_cache_interface(request, call_next):
     response = await call_next(request)
     path = request.url.path
     if path == "/" or path.endswith((".html", ".js", ".css")):
-        response.headers["Cache-Control"] = "no-cache, must-revalidate"
+        # no-store: never serve a cached copy, so an update always shows after a
+        # plain refresh without a hard reload.
+        response.headers["Cache-Control"] = "no-store"
     return response
 
 
