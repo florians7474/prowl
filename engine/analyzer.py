@@ -29,6 +29,7 @@ from fingerprint import fingerprint
 from tools import (
     webanalyze_fingerprint,
     katana_crawl,
+    katana_headless,
     nuclei_scan,
     available as tools_available,
 )
@@ -203,9 +204,10 @@ def analyze(target_url: str, auth=None) -> dict:
     # need katana's crawl to choose its targets.
     avail = tools_available()
     base_domain = _base_domain(parsed.netloc)
-    pool = ThreadPoolExecutor(max_workers=3)
+    pool = ThreadPoolExecutor(max_workers=4)
     fut_web = pool.submit(webanalyze_fingerprint, final_url)
     fut_katana = pool.submit(katana_crawl, final_url, cookie=auth_cookie)
+    fut_headless = pool.submit(katana_headless, final_url, cookie=auth_cookie)
     fut_nuclei = pool.submit(nuclei_scan, _nuclei_targets(final_url, [], base_domain),
                              cookie=auth_cookie)
 
@@ -402,7 +404,12 @@ def analyze(target_url: str, auth=None) -> dict:
             )
 
     # ---- Join the crawl (katana) and derive findings from it ----
-    endpoints = fut_katana.result()
+    endpoints = fut_katana.result() or []
+    try:
+        extra_headless = fut_headless.result() or []
+    except Exception:
+        extra_headless = []
+    endpoints = list(dict.fromkeys(list(endpoints) + list(extra_headless)))
     if endpoints:
         # Never fetch a logout link with the session cookie: it would end the
         # session mid-analysis and make every later authenticated test bounce to login.

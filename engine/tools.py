@@ -120,18 +120,37 @@ def katana_crawl(url: str, depth=2, timeout=150, cookie=""):
     An optional session cookie lets the crawl follow pages behind a login."""
     if not which("katana"):
         return None
-    # -jc parses endpoints out of JavaScript files; -headless renders the page in a
-    # real browser so client-side routes (Vue/React/Angular) are caught, used only when
-    # a Chromium is present in the image.
+    # -jc also parses endpoints out of the page's JavaScript files.
     cmd = ["katana", "-u", url, "-jsonl", "-silent",
            "-d", str(depth), "-c", "10", "-timeout", "10", "-rl", "120", "-jc"]
-    if which("chromium") or which("chromium-browser") or which("google-chrome") or which("chrome"):
-        cmd += ["-headless", "-no-sandbox"]
+    return _katana_run(cmd, cookie, timeout)
+
+
+def _chromium_path():
+    for name in ("chromium", "chromium-browser", "google-chrome", "chrome"):
+        if which(name):
+            return name
+    return None
+
+
+def katana_headless(url: str, depth=1, timeout=120, cookie=""):
+    """A separate, best-effort headless crawl (renders JS so client-side routes in
+    Vue/React/Angular apps show up). Shallow and short so it can only add to the main
+    crawl, never slow it down or break it. Returns extra URLs, or None."""
+    if not which("katana") or not _chromium_path():
+        return None
+    cmd = ["katana", "-u", url, "-jsonl", "-silent",
+           "-d", str(depth), "-c", "5", "-timeout", "10", "-rl", "120",
+           "-headless", "-no-sandbox", "-jc"]
+    return _katana_run(cmd, cookie, timeout)
+
+
+def _katana_run(cmd, cookie, timeout):
     if cookie:
-        cmd += ["-H", f"Cookie: {cookie}"]
+        cmd = cmd + ["-H", f"Cookie: {cookie}"]
         # Never crawl logout/sign-out links while authenticated: following one would
         # destroy the very session the scan depends on.
-        cmd += ["-cos", r"logout|log-out|logoff|signout|sign-out|deconnexion|disconnect|destroy_session"]
+        cmd = cmd + ["-cos", r"logout|log-out|logoff|signout|sign-out|deconnexion|disconnect|destroy_session"]
     code, out, _ = _run(cmd, timeout=timeout)
     if not out:
         return None
