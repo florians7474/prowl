@@ -122,9 +122,11 @@ body {
 }
 #sql-level:focus { outline: none; border-color: var(--accent); }
 .options-note { font-size: 12px; color: var(--muted); }
-.deep-toggle { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.scan-option { display: flex; align-items: baseline; gap: 10px; margin: 10px 2px 0; flex-wrap: wrap; }
+.deep-toggle { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; white-space: nowrap; }
 .deep-toggle input { width: 15px; height: 15px; cursor: pointer; }
-.deep-toggle span { font-size: 13px; color: var(--muted); font-weight: 600; }
+.deep-toggle span { font-size: 13px; color: var(--text); font-weight: 600; }
+.scan-option-note { font-size: 12px; color: var(--muted); }
 
 .progress {
   height: 4px;
