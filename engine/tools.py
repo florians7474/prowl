@@ -120,9 +120,8 @@ def katana_crawl(url: str, depth=2, timeout=150, cookie=""):
     An optional session cookie lets the crawl follow pages behind a login."""
     if not which("katana"):
         return None
-    # -jc also parses endpoints out of the page's JavaScript files.
     cmd = ["katana", "-u", url, "-jsonl", "-silent",
-           "-d", str(depth), "-c", "10", "-timeout", "10", "-rl", "120", "-jc"]
+           "-d", str(depth), "-c", "10", "-timeout", "10", "-rl", "120"]
     return _katana_run(cmd, cookie, timeout)
 
 
