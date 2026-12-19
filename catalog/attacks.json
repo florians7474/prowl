@@ -42,6 +42,13 @@
       "noise": "noisy",
       "explanation": "After logging in, inspect the session token for predictability or tampering that would let you impersonate another user. The most technical step.",
       "status": "planned"
+    },
+    {
+      "id": "csrf_check",
+      "name": "Cross-site request forgery (CSRF)",
+      "noise": "moderate",
+      "explanation": "Check whether this authentication form carries an anti-CSRF token and, if a session is captured, replay the submission without it from a cross-site origin to see if the server still accepts it.",
+      "status": "planned"
     }
   ],
   "query_param": [
