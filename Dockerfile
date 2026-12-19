@@ -30,16 +30,21 @@ RUN git clone --depth 1 https://github.com/sqlmapproject/sqlmap.git /opt/sqlmap 
 # The Go tools built in stage 1
 COPY --from=gotools /out/ /usr/local/bin/
 
+# Heavy, source-independent downloads first, so a code change does not force them
+# to run again. Bump TOOLDATA_REFRESH (or build with --no-cache) to pull fresh
+# nuclei templates and webanalyze fingerprints.
+ARG TOOLDATA_REFRESH=2026-12-19
+
+# Technology fingerprints for webanalyze, next to where the engine runs
+RUN mkdir -p /app/engine && cd /app/engine && (webanalyze -update || true)
+
+# Nuclei detection templates, so the first analysis does not pay for the download
+RUN nuclei -update-templates || true
+
 WORKDIR /app
 COPY engine/requirements.txt engine/requirements.txt
 RUN pip install --no-cache-dir -r engine/requirements.txt
 COPY . /app
-
-# Technology fingerprints for webanalyze, next to where the engine runs
-RUN cd /app/engine && (webanalyze -update || true)
-
-# Nuclei detection templates, so the first analysis does not pay for the download
-RUN nuclei -update-templates || true
 
 ENV PROWL_HOST=0.0.0.0 \
     PROWL_PORT=8787 \
