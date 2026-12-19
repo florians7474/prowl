@@ -299,12 +299,12 @@ function drawSitemapConnectors() {
     const pbox = node.querySelector(":scope > .sm-box");
     if (!kidsWrap || !pbox) return;
     const pr = pbox.getBoundingClientRect();
-    const px = pr.right - hr.left + sx, py = pr.top + pr.height / 2 - hr.top + sy;
+    const px = pr.left + pr.width / 2 - hr.left + sx, py = pr.bottom - hr.top + sy;
     kidsWrap.querySelectorAll(":scope > .sm-node > .sm-box").forEach((cbox) => {
       const cr = cbox.getBoundingClientRect();
-      const cx = cr.left - hr.left + sx, cy = cr.top + cr.height / 2 - hr.top + sy;
-      const dx = Math.max(14, (cx - px) / 2);
-      d += "M" + px + "," + py + " C" + (px + dx) + "," + py + " " + (cx - dx) + "," + cy + " " + cx + "," + cy + " ";
+      const cx = cr.left + cr.width / 2 - hr.left + sx, cy = cr.top - hr.top + sy;
+      const dy = Math.max(14, (cy - py) / 2);
+      d += "M" + px + "," + py + " C" + px + "," + (py + dy) + " " + cx + "," + (cy - dy) + " " + cx + "," + cy + " ";
     });
   });
   while (svg.firstChild) svg.removeChild(svg.firstChild);

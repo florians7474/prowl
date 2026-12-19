@@ -815,11 +815,12 @@ body {
 /* Site map: a left-to-right org-chart — each parent sits centered, its children
    form a column to the right. Connectors are drawn as SVG curves (see app.js),
    one per parent→child link, so nothing dangles. */
-.sitemap-tree { position: relative; margin-bottom: 14px; overflow-x: auto; padding: 8px 2px; }
+.sitemap-tree { position: relative; margin-bottom: 14px; overflow: auto; max-height: 560px;
+  padding: 16px; border: 0.5px solid var(--border); border-radius: 10px; background: var(--panel-2); }
 .sm-links { position: absolute; top: 0; left: 0; z-index: 0; pointer-events: none; }
 .sm-links path { fill: none; stroke: var(--border-strong); stroke-width: 1; }
-.sm-node { display: flex; align-items: center; }
-.sm-kids { display: flex; flex-direction: column; margin-left: 44px; }
+.sm-node { display: flex; flex-direction: column; align-items: center; }
+.sm-kids { display: flex; flex-direction: row; align-items: flex-start; margin-top: 34px; gap: 22px; }
 .sm-node.collapsed > .sm-kids { display: none; }
 
 .sm-box { position: relative; z-index: 1; display: inline-flex; align-items: center; gap: 8px;
