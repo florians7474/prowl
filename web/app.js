@@ -275,13 +275,11 @@ function renderSitemapTree() {
   const host = document.getElementById("sitemap-tree");
   if (!host || !SITE_TREE) return;
   host.innerHTML = "";
-  const ul = el("ul", "sm-root");
-  ul.appendChild(sitemapNode(SITE_TREE, SITE_TREE.label || "/"));
-  host.appendChild(ul);
+  host.appendChild(sitemapNode(SITE_TREE, SITE_TREE.label || "/"));
 }
 
 function sitemapNode(node, label) {
-  const li = el("li", "sm-node");
+  const wrap = el("div", "sm-node");
   const box = el("div", "sm-box");
   const kids = Object.keys(node.children).sort();
 
@@ -289,7 +287,7 @@ function sitemapNode(node, label) {
   if (kids.length) {
     tg.addEventListener("click", (e) => {
       e.stopPropagation();
-      const c = li.classList.toggle("collapsed");
+      const c = wrap.classList.toggle("collapsed");
       tg.textContent = c ? "▸" : "▾";
     });
   }
@@ -303,14 +301,14 @@ function sitemapNode(node, label) {
     if (SITE_SELECTED === node.page) box.classList.add("active");
     box.addEventListener("click", () => { SITE_SELECTED = node.page; renderSitemapTree(); renderSitemapDetail(); });
   }
-  li.appendChild(box);
+  wrap.appendChild(box);
 
   if (kids.length) {
-    const cul = el("ul");
-    for (const s of kids) cul.appendChild(sitemapNode(node.children[s], s));
-    li.appendChild(cul);
+    const k = el("div", "sm-kids");
+    for (const s of kids) k.appendChild(sitemapNode(node.children[s], s));
+    wrap.appendChild(k);
   }
-  return li;
+  return wrap;
 }
 
 function renderSitemapDetail() {
