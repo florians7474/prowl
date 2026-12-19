@@ -33,19 +33,6 @@
       <button id="analyze-btn" type="submit" data-i18n="analyze">Analyze</button>
     </form>
 
-    <details class="adv">
-      <summary data-i18n="adv_options">Options</summary>
-      <div class="adv-body">
-        <div class="adv-item">
-          <label class="deep-toggle" for="deep-scan">
-            <input id="deep-scan" type="checkbox" />
-            <span data-i18n="deep_label">Also look for hidden pages and parameters</span>
-          </label>
-          <p class="adv-note" data-i18n="deep_note">More thorough, but slower and more visible: the target can notice the scan. Leave it off for a quiet first look.</p>
-        </div>
-      </div>
-    </details>
-
     <div class="auth-bar">
       <button id="auth-toggle" type="button" class="auth-toggle" aria-expanded="false">
         <span data-i18n="auth_title">Authenticated session</span>
@@ -83,6 +70,9 @@
 
     <div id="progress" class="progress"><div class="progress-bar"></div></div>
     <p id="status" class="status" role="status"></p>
+
+    <!-- Post-scan escalation: offer the noisy discovery tier once a normal scan is done -->
+    <div id="deep-cta" class="deep-cta hidden"></div>
 
     <!-- Root node of the map -->
     <section id="summary" class="summary hidden"></section>

@@ -25,10 +25,6 @@ function getAuth() {
 function saveAuthCookie(v) {
   try { localStorage.setItem("prowl_auth_cookie", (v || "").trim()); } catch (e) {}
 }
-function deepScanOn() {
-  const el = document.getElementById("deep-scan");
-  return !!(el && el.checked);
-}
 
 function t(key, ...args) {
   const cur = I18N[LANG] && I18N[LANG].ui ? I18N[LANG].ui[key] : undefined;
@@ -1121,13 +1117,19 @@ document.getElementById("intruder").addEventListener("click", (e) => {
   if (e.target.id === "intruder") closeIntruder();
 });
 
-form.addEventListener("submit", async (e) => {
+form.addEventListener("submit", (e) => {
   e.preventDefault();
   const url = input.value.trim();
   if (!url) return;
+  runAnalysis(url, false);
+});
 
+// One analysis run. deep=false is the quiet first pass; deep=true is the noisy
+// discovery tier, offered after a normal scan via the post-scan escalation card.
+async function runAnalysis(url, deep) {
   button.disabled = true;
   summaryEl.classList.add("hidden");
+  hideDeepCta();
   startScanning();
 
   // Refresh the live test list so a freshly deployed test shows "Test", not "coming".
@@ -1137,7 +1139,7 @@ form.addEventListener("submit", async (e) => {
     const res = await fetch("/api/analyze", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ url, auth: getAuth(), deep: deepScanOn() }),
+      body: JSON.stringify({ url, auth: getAuth(), deep: !!deep }),
     });
     const data = await res.json();
     if (!data.ok) {
@@ -1154,7 +1156,8 @@ form.addEventListener("submit", async (e) => {
     renderTiles();
     renderDetail();
     setupSitemap(data);
-    try { localStorage.setItem("prowl_last_result", JSON.stringify({ url, data })); } catch (e) {}
+    if (!deep) showDeepCta(data); else hideDeepCta();
+    try { localStorage.setItem("prowl_last_result", JSON.stringify({ url, data, deep: !!deep })); } catch (e) {}
   } catch (err) {
     stopScanning();
     statusEl.classList.add("error");
@@ -1163,7 +1166,30 @@ form.addEventListener("submit", async (e) => {
     stopScanning();
     button.disabled = false;
   }
-});
+}
+
+// Post-scan escalation card: after a quiet scan, offer to also brute-force hidden
+// pages and parameters. Turns the noisy tier into a guided next step shown at the
+// moment it makes sense, instead of a setting to understand before scanning.
+function showDeepCta(data) {
+  const cta = document.getElementById("deep-cta");
+  if (!cta) return;
+  cta.className = "deep-cta";
+  cta.innerHTML = "";
+  const txt = el("span", "deep-cta-txt", t("deep_cta", (data.stats && data.stats.pages_fetched) || 0));
+  const btn = el("button", "deep-cta-btn", t("deep_cta_go"));
+  btn.type = "button";
+  btn.addEventListener("click", () => {
+    const url = (input.value || "").trim() || (data.target && data.target.url) || "";
+    if (url) runAnalysis(url, true);
+  });
+  cta.appendChild(txt);
+  cta.appendChild(btn);
+}
+function hideDeepCta() {
+  const cta = document.getElementById("deep-cta");
+  if (cta) { cta.className = "deep-cta hidden"; cta.innerHTML = ""; }
+}
 
 // Bring back the last analysis after a page refresh, so iterating on the UI
 // doesn't force a re-scan every time.
@@ -1181,6 +1207,7 @@ function restoreLastResult() {
   renderTiles();
   renderDetail();
   setupSitemap(data);
+  if (!saved.deep) showDeepCta(data); else hideDeepCta();
 }
 
 // Language: apply the stored choice to the static UI and wire the two buttons.
