@@ -33,6 +33,67 @@
       <button id="analyze-btn" type="submit" data-i18n="analyze">Analyze</button>
     </form>
 
+    <details class="adv" id="adv-options">
+      <summary data-i18n="adv_options">Analysis options</summary>
+      <p class="adv-intro" data-i18n="adv_intro">Pick how far to look for pages, from quietest to loudest. The quiet ones are on by default.</p>
+      <div class="adv-body">
+        <label class="opt" for="opt-passive">
+          <input id="opt-passive" type="checkbox" data-disc="passive" checked />
+          <span class="opt-text">
+            <span class="opt-head">
+              <span class="opt-label" data-i18n="opt_passive">Passive sources</span>
+              <span class="noise silent" data-i18n="noise_silent">silent</span>
+            </span>
+            <span class="opt-note" data-i18n="opt_passive_note">Reads sitemap, robots and web archives. Never touches the target.</span>
+          </span>
+        </label>
+
+        <label class="opt" for="opt-jsparse">
+          <input id="opt-jsparse" type="checkbox" data-disc="jsparse" checked />
+          <span class="opt-text">
+            <span class="opt-head">
+              <span class="opt-label" data-i18n="opt_jsparse">Endpoints in JavaScript</span>
+              <span class="noise silent" data-i18n="noise_silent">silent</span>
+            </span>
+            <span class="opt-note" data-i18n="opt_jsparse_note">Reads routes written into the site's scripts, which a plain crawl misses.</span>
+          </span>
+        </label>
+
+        <label class="opt" for="opt-subdomains">
+          <input id="opt-subdomains" type="checkbox" data-disc="subdomains" />
+          <span class="opt-text">
+            <span class="opt-head">
+              <span class="opt-label" data-i18n="opt_subdomains">Subdomains</span>
+              <span class="noise silent" data-i18n="noise_silent">silent</span>
+            </span>
+            <span class="opt-note" data-i18n="opt_subdomains_note">Finds other hosts (api., admin.…) from public sources. Widens the map.</span>
+          </span>
+        </label>
+
+        <label class="opt" for="opt-params">
+          <input id="opt-params" type="checkbox" data-disc="params" />
+          <span class="opt-text">
+            <span class="opt-head">
+              <span class="opt-label" data-i18n="opt_params">Hidden parameters</span>
+              <span class="noise moderate" data-i18n="noise_moderate">moderate</span>
+            </span>
+            <span class="opt-note" data-i18n="opt_params_note">Probes pages for parameters they accept but don't show. Sends many requests.</span>
+          </span>
+        </label>
+
+        <label class="opt" for="opt-bruteforce">
+          <input id="opt-bruteforce" type="checkbox" data-disc="bruteforce" />
+          <span class="opt-text">
+            <span class="opt-head">
+              <span class="opt-label" data-i18n="opt_bruteforce">Hidden paths (brute force)</span>
+              <span class="noise noisy" data-i18n="noise_noisy">noisy</span>
+            </span>
+            <span class="opt-note" data-i18n="opt_bruteforce_note">Tries many common paths to find unlinked pages. Loud: the target can log it.</span>
+          </span>
+        </label>
+      </div>
+    </details>
+
     <div class="auth-bar">
       <button id="auth-toggle" type="button" class="auth-toggle" aria-expanded="false">
         <span data-i18n="auth_title">Authenticated session</span>
@@ -70,9 +131,6 @@
 
     <div id="progress" class="progress"><div class="progress-bar"></div></div>
     <p id="status" class="status" role="status"></p>
-
-    <!-- Post-scan escalation: offer the noisy discovery tier once a normal scan is done -->
-    <div id="deep-cta" class="deep-cta hidden"></div>
 
     <!-- Root node of the map -->
     <section id="summary" class="summary hidden"></section>

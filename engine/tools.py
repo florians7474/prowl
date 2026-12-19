@@ -117,14 +117,35 @@ def _extract_matches(obj):
 
 # ---- katana (crawling and endpoint discovery) ----
 
-def katana_crawl(url: str, depth=2, timeout=150, cookie=""):
+def katana_crawl(url: str, depth=2, timeout=150, cookie="", jsparse=False):
     """Crawl the target and return a de-duplicated list of discovered URLs, or None.
-    An optional session cookie lets the crawl follow pages behind a login."""
+    An optional session cookie lets the crawl follow pages behind a login. With
+    `jsparse`, katana also reads endpoints hard-coded in the site's JavaScript (-jc),
+    which surfaces API routes a plain crawl misses, without rendering a browser."""
     if not which("katana"):
         return None
     cmd = ["katana", "-u", url, "-jsonl", "-silent",
            "-d", str(depth), "-c", "10", "-timeout", "10", "-rl", "120"]
+    if jsparse:
+        cmd.append("-jc")
     return _katana_run(cmd, cookie, timeout)
+
+
+def subfinder_run(domain: str, timeout=120):
+    """Passive subdomain discovery: query public sources (never the target itself)
+    for subdomains of `domain`, and return them, or None. Silent toward the target."""
+    if not which("subfinder") or not domain:
+        return None
+    code, out, _ = _run(["subfinder", "-d", domain, "-silent"], timeout=timeout)
+    if not out:
+        return None
+    subs, seen = [], set()
+    for line in out.splitlines():
+        line = line.strip().lower()
+        if line and "." in line and line not in seen:
+            seen.add(line)
+            subs.append(line)
+    return subs or None
 
 
 def _katana_run(cmd, cookie, timeout):

@@ -46,7 +46,7 @@ async def _no_cache_interface(request, call_next):
 class AnalyzeRequest(BaseModel):
     url: str
     auth: dict | None = None
-    deep: bool = False
+    discovery: dict | None = None
 
 
 @app.get("/api/catalog")
@@ -73,7 +73,7 @@ def api_analyze(req: AnalyzeRequest):
     target = (req.url or "").strip()
     if not target:
         return JSONResponse({"ok": False, "error": "No URL provided."}, status_code=400)
-    result = analyze(target, req.auth, deep=bool(req.deep))
+    result = analyze(target, req.auth, discovery=req.discovery)
     status = 200 if result.get("ok") else 502
     return JSONResponse(result, status_code=status)
 

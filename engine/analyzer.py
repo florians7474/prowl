@@ -32,6 +32,7 @@ from tools import (
     nuclei_scan,
     feroxbuster_scan,
     arjun_scan,
+    subfinder_run,
     available as tools_available,
 )
 
@@ -159,23 +160,37 @@ def _get(sess, url, method="GET"):
         return None, str(exc)
 
 
-def analyze(target_url: str, auth=None, deep=False) -> dict:
+def analyze(target_url: str, auth=None, discovery=None) -> dict:
     """Run Phase 1 analysis and return the structured map.
 
     When `auth` carries a session cookie, the crawl runs authenticated: the
     baseline requests, katana's crawl and nuclei's scan all send the cookie, so
     pages that sit behind a login are discovered and mapped too.
 
-    When `deep` is set, the noisy discovery tier runs after the quiet pass:
-    feroxbuster brute-forces hidden paths and arjun probes for hidden parameters,
-    widening the attack surface at the cost of being loud. It is bounded and
-    best-effort, and runs only once the heavy background tools have finished so it
-    never competes with them for the host's resources."""
+    `discovery` selects which page-discovery techniques run, ordered from quiet to
+    loud (all default to the quiet pair when `discovery` is None):
+      passive     - sitemap, robots and the Wayback Machine (silent, default on)
+      jsparse     - endpoints parsed from the site's JavaScript (silent, default on)
+      subdomains  - passive subdomain discovery via subfinder (silent)
+      params      - hidden query parameters via arjun (noisy)
+      bruteforce  - hidden paths via feroxbuster (noisy)
+    The noisy techniques are bounded and best-effort, and run only once the heavy
+    background tools have finished so they never compete for the host's resources."""
     if not re.match(r"^https?://", target_url, re.I):
         target_url = "http://" + target_url
 
     auth = auth or {}
     auth_cookie = (auth.get("cookie") or "").strip()
+
+    # Discovery selection. None means the quiet defaults (passive + jsparse on).
+    disc = discovery if isinstance(discovery, dict) else {}
+    default_on = discovery is None
+    do_passive = disc.get("passive", default_on)
+    do_jsparse = disc.get("jsparse", default_on)
+    do_subdomains = disc.get("subdomains", False)
+    do_params = disc.get("params", False)
+    do_brute = disc.get("bruteforce", False)
+
     sess = _session(auth)
     findings: list[Finding] = []
     technologies: list[dict] = []
@@ -213,7 +228,7 @@ def analyze(target_url: str, auth=None, deep=False) -> dict:
     base_domain = _base_domain(parsed.netloc)
     pool = ThreadPoolExecutor(max_workers=3)
     fut_web = pool.submit(webanalyze_fingerprint, final_url)
-    fut_katana = pool.submit(katana_crawl, final_url, cookie=auth_cookie)
+    fut_katana = pool.submit(katana_crawl, final_url, cookie=auth_cookie, jsparse=do_jsparse)
     fut_nuclei = pool.submit(nuclei_scan, _nuclei_targets(final_url, [], base_domain),
                              cookie=auth_cookie)
 
@@ -417,10 +432,16 @@ def analyze(target_url: str, auth=None, deep=False) -> dict:
         endpoints = [u for u in endpoints if not _LOGOUT_RE.search(u)]
     # Widen the surface with passive sources (sitemap, robots, Wayback Machine),
     # merged into the same pool so they feed findings and the site map.
-    try:
-        passive = [u for u in _passive_urls(sess, final_url, base_domain) if not _LOGOUT_RE.search(u)]
-    except Exception:
-        passive = []
+    passive = []
+    if do_passive:
+        try:
+            passive = [u for u in _passive_urls(sess, final_url, base_domain) if not _LOGOUT_RE.search(u)]
+        except Exception:
+            passive = []
+    # Passive subdomain discovery: add the roots of any subdomains found, so they
+    # show up on the map. Skipped for IP targets (no subdomains to enumerate).
+    if do_subdomains and not re.match(r"^\d+\.\d+\.\d+\.\d+$", parsed.netloc.split(":")[0]):
+        passive += _subdomain_urls(base_domain, parsed.scheme)
     endpoints = list(dict.fromkeys(list(endpoints or []) + passive)) or None
     if endpoints:
         pages_fetched += len(endpoints)
@@ -436,8 +457,9 @@ def analyze(target_url: str, auth=None, deep=False) -> dict:
     # The heavy background tools are done; the pool is free. Only now run the noisy
     # tier, so feroxbuster and arjun never fight nuclei for the host's resources.
     pool.shutdown(wait=False)
-    if deep:
-        new_eps = _deep_discovery(final_url, auth_cookie, endpoints or [], base_domain)
+    if do_params or do_brute:
+        new_eps = _deep_discovery(final_url, auth_cookie, endpoints or [], base_domain,
+                                  do_params=do_params, do_brute=do_brute)
         new_eps = [u for u in new_eps if u not in set(endpoints or [])]
         if new_eps:
             endpoints = list(dict.fromkeys(list(endpoints or []) + new_eps))
@@ -467,8 +489,9 @@ def analyze(target_url: str, auth=None, deep=False) -> dict:
         grouped[f.owasp]["findings"].append(asdict(f))
 
     # nuclei actively probes; without it the rest of Phase 1 stays near-silent.
-    # The deep tier brute-forces paths and parameters, which is the loudest of all.
-    if deep and (avail.get("feroxbuster") or avail.get("arjun")):
+    # The chosen discovery techniques raise the floor: brute force / parameter mining
+    # are the loudest of all.
+    if (do_brute and avail.get("feroxbuster")) or (do_params and avail.get("arjun")):
         noisiest = "noisy"
     else:
         noisiest = "moderate" if avail.get("nuclei") else "silent"
@@ -567,39 +590,50 @@ def _in_scope(url, base_domain):
     return bool(h) and (h == base_domain or h.endswith("." + base_domain))
 
 
-def _deep_discovery(final_url, cookie, known, base_domain):
+def _deep_discovery(final_url, cookie, known, base_domain, do_params=False, do_brute=False):
     """The noisy tier: actively widen the surface. feroxbuster brute-forces hidden
-    paths; arjun probes a few quiet pages for hidden query parameters, which are
-    appended as synthetic URLs so the normal pipeline turns them into findings.
-    Bounded and best-effort: any failure just yields fewer URLs. Returns new,
-    in-scope URLs (logout links filtered out)."""
+    paths (do_brute); arjun probes a few quiet pages for hidden query parameters
+    (do_params), which are appended as synthetic URLs so the normal pipeline turns
+    them into findings. Bounded and best-effort: any failure just yields fewer URLs.
+    Returns new, in-scope URLs (logout links filtered out)."""
     found = []
 
     # 1. Hidden directories and files.
-    try:
-        fx = feroxbuster_scan(final_url, cookie=cookie) or []
-        found += [u for u in fx if _in_scope(u, base_domain) and not _LOGOUT_RE.search(u)]
-    except Exception:
-        pass
+    if do_brute:
+        try:
+            fx = feroxbuster_scan(final_url, cookie=cookie) or []
+            found += [u for u in fx if _in_scope(u, base_domain) and not _LOGOUT_RE.search(u)]
+        except Exception:
+            pass
 
     # 2. Hidden parameters, on up to 3 quiet in-scope HTML pages that have none yet.
-    candidates = []
-    for u in [final_url] + list(known):
-        if (u and u.startswith("http") and _in_scope(u, base_domain)
-                and not urlparse(u).query and not STATIC_EXT.search(urlparse(u).path)):
-            if u not in candidates:
-                candidates.append(u)
-        if len(candidates) >= 3:
-            break
-    for u in candidates:
-        try:
-            params = arjun_scan(u, cookie=cookie) or []
-        except Exception:
-            params = []
-        for p in params[:8]:
-            found.append(f"{u}?{p}=1")
+    if do_params:
+        candidates = []
+        for u in [final_url] + list(known):
+            if (u and u.startswith("http") and _in_scope(u, base_domain)
+                    and not urlparse(u).query and not STATIC_EXT.search(urlparse(u).path)):
+                if u not in candidates:
+                    candidates.append(u)
+            if len(candidates) >= 3:
+                break
+        for u in candidates:
+            try:
+                params = arjun_scan(u, cookie=cookie) or []
+            except Exception:
+                params = []
+            for p in params[:8]:
+                found.append(f"{u}?{p}=1")
 
     return list(dict.fromkeys(found))
+
+
+def _subdomain_urls(domain, scheme):
+    """Passive subdomain discovery turned into root URLs to add to the map, or []."""
+    try:
+        subs = subfinder_run(domain) or []
+    except Exception:
+        subs = []
+    return [f"{scheme}://{s}/" for s in subs]
 
 
 def _passive_urls(sess, final_url, base_domain, limit=400):

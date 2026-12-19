@@ -108,22 +108,32 @@ body {
 #analyze-btn:hover { background: #7f2a0e; }
 #analyze-btn:disabled { opacity: 0.55; cursor: progress; }
 
-/* Advanced options, hidden behind a quiet disclosure so the default screen stays bare. */
-/* Post-scan escalation card: offer the noisy discovery tier at the right moment. */
-.deep-cta {
-  display: flex; align-items: center; flex-wrap: wrap; gap: 12px;
-  margin: 12px 2px 0; padding: 14px 18px; max-width: 680px;
-  background: var(--accent-soft); border: 1px solid #f3d9cc;
+/* Analysis options: a quiet disclosure so the default screen stays bare, opening
+   to a contained panel of discovery techniques ordered from quietest to loudest. */
+.adv { margin: 10px 2px 0; }
+.adv > summary {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: 13px; color: var(--muted); font-weight: 600;
+  cursor: pointer; width: fit-content; list-style: none;
+}
+.adv > summary::-webkit-details-marker { display: none; }
+.adv > summary::before { content: "\25B8"; font-size: 11px; transition: transform .15s; }
+.adv[open] > summary::before { transform: rotate(90deg); }
+.adv > summary:hover { color: var(--text); }
+.adv-intro { margin: 8px 0 0 4px; max-width: 680px; font-size: 12px; color: var(--muted); line-height: 1.5; }
+.adv-body {
+  margin: 10px 0 0; max-width: 680px;
+  background: var(--panel); border: 1px solid var(--border);
   border-left: 3px solid var(--accent); border-radius: 10px;
+  padding: 4px 18px;
 }
-.deep-cta.hidden { display: none; }
-.deep-cta-txt { font-size: 13px; color: var(--text); line-height: 1.5; flex: 1 1 320px; }
-.deep-cta-btn {
-  font-family: var(--sans); font-size: 13px; font-weight: 600;
-  color: #fff; background: var(--accent); border: none;
-  border-radius: 8px; padding: 8px 16px; cursor: pointer; white-space: nowrap;
-}
-.deep-cta-btn:hover { filter: brightness(1.05); }
+.opt { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; align-items: start; padding: 14px 0; cursor: pointer; }
+.opt + .opt { border-top: 1px solid var(--border); }
+.opt > input { width: 16px; height: 16px; margin-top: 1px; cursor: pointer; }
+.opt-text { display: flex; flex-direction: column; gap: 3px; }
+.opt-head { display: flex; align-items: center; gap: 9px; }
+.opt-label { font-size: 13px; font-weight: 600; color: var(--text); }
+.opt-note { font-size: 12px; color: var(--muted); line-height: 1.5; }
 
 /* SQL-injection strength, shown inline on the test step it belongs to. */
 .step-level { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
