@@ -197,6 +197,7 @@ def nmap_scan(host: str, mode="rapide", timeout=None):
             "service": (sv.get("name") if sv is not None else "") or "unknown",
             "product": (sv.get("product") if sv is not None else "") or "",
             "version": (sv.get("version") if sv is not None else "") or "",
+            "tunnel": (sv.get("tunnel") if sv is not None else "") or "",
             "scripts": scripts,
         })
     services.sort(key=lambda s: s["port"])

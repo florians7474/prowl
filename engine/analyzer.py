@@ -650,7 +650,12 @@ def _nmap_services(host, mode, scheme, findings):
         item = dict(s)
         item["web"] = is_web
         if is_web:
-            sch = "https" if ("ssl" in name or "https" in name or port in (443, 8443)) else scheme
+            # Derive the scheme from the service itself, not from the main target:
+            # a service on another port (e.g. Jenkins on 50000) is often plain HTTP
+            # even when the main site is HTTPS. nmap's tunnel="ssl" / name tells us.
+            is_tls = (s.get("tunnel") == "ssl" or "ssl" in name or "https" in name
+                      or port in (443, 8443))
+            sch = "https" if is_tls else "http"
             item["url"] = f"{sch}://{host}:{port}/"
         if sens and not is_web:
             item["sensitive"] = True
