@@ -404,6 +404,10 @@ def analyze(target_url: str, auth=None) -> dict:
     # ---- Join the crawl (katana) and derive findings from it ----
     endpoints = fut_katana.result()
     if endpoints:
+        # Never fetch a logout link with the session cookie: it would end the
+        # session mid-analysis and make every later authenticated test bounce to login.
+        endpoints = [u for u in endpoints if not _LOGOUT_RE.search(u)]
+    if endpoints:
         pages_fetched += len(endpoints)
         _add_katana_findings(findings, endpoints, base_domain)
         pages_fetched += _add_forms_from_crawl(sess, endpoints, base_domain, findings)
@@ -527,6 +531,10 @@ STATIC_EXT = re.compile(
     r"\.(css|js|mjs|json|xml|png|jpe?g|gif|svg|ico|webp|avif|woff2?|ttf|otf|eot|map|mp4|webm|mp3|pdf|zip|gz)$",
     re.I,
 )
+# URLs that would end the session if fetched while authenticated.
+_LOGOUT_RE = re.compile(
+    r"logout|log-out|logoff|signout|sign-out|deconnexion|disconnect|destroy_session", re.I)
+
 CACHE_BUST_PARAMS = {"ver", "v", "cache", "cb", "t", "rev", "r", "_"}
 TRACKING_PARAMS = {
     "gclid", "fbclid", "msclkid", "yclid", "gbraid", "wbraid", "igshid",

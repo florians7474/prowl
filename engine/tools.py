@@ -124,6 +124,9 @@ def katana_crawl(url: str, depth=2, timeout=150, cookie=""):
            "-d", str(depth), "-c", "10", "-timeout", "10", "-rl", "120"]
     if cookie:
         cmd += ["-H", f"Cookie: {cookie}"]
+        # Never crawl logout/sign-out links while authenticated: following one would
+        # destroy the very session the scan depends on.
+        cmd += ["-cos", r"logout|log-out|logoff|signout|sign-out|deconnexion|disconnect|destroy_session"]
     code, out, _ = _run(cmd, timeout=timeout)
     if not out:
         return None
