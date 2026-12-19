@@ -59,15 +59,22 @@
         <p class="auth-help" data-i18n="auth_help">Prowl sends this cookie with every test so it can reach pages behind the login. It stays in this browser and is never saved on the server.</p>
         <details class="auth-how">
           <summary data-i18n="auth_how_title">How do I get my cookie?</summary>
-          <ol class="auth-steps">
-            <li data-i18n="auth_how_1">Open your target in this browser and log in normally.</li>
-            <li data-i18n="auth_how_2">Press F12 to open the developer tools (or right-click the page and choose Inspect).</li>
-            <li data-i18n="auth_how_3">Click the Network tab at the top of the developer tools.</li>
-            <li data-i18n="auth_how_4">Reload the page with F5 so the requests appear in the list.</li>
-            <li data-i18n="auth_how_5">Click the first line in the list (the page itself).</li>
-            <li data-i18n="auth_how_6">In the panel that opens, find Request Headers, then the line that starts with Cookie:.</li>
-            <li data-i18n="auth_how_7">Copy everything after Cookie: and paste it in the box above.</li>
-          </ol>
+          <div class="auth-method">
+            <p class="auth-method-h" data-i18n="auth_how_capture_title">Easiest — with Live capture</p>
+            <p class="auth-method-b" data-i18n="auth_how_capture">Open Live capture, browse your target logged in, then click "Use this session" on a captured request.</p>
+          </div>
+          <div class="auth-method">
+            <p class="auth-method-h" data-i18n="auth_how_byhand_title">Or by hand, from your browser</p>
+            <ol class="auth-steps">
+              <li data-i18n="auth_how_1">Open your target in this browser and log in normally.</li>
+              <li data-i18n="auth_how_2">Press F12 to open the developer tools (or right-click the page and choose Inspect).</li>
+              <li data-i18n="auth_how_3">Click the Network tab at the top of the developer tools.</li>
+              <li data-i18n="auth_how_4">Reload the page with F5 so the requests appear in the list.</li>
+              <li data-i18n="auth_how_5">Click the first line in the list (the page itself).</li>
+              <li data-i18n="auth_how_6">In the panel that opens, find Request Headers, then the line that starts with Cookie:.</li>
+              <li data-i18n="auth_how_7">Copy everything after Cookie: and paste it in the box above.</li>
+            </ol>
+          </div>
         </details>
         <button id="authz-sweep" type="button" class="authz-sweep" data-i18n="authz_sweep">Run authorization sweep</button>
         <div id="authz-sweep-out" class="authz-sweep-out" hidden></div>
