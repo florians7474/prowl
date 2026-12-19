@@ -73,14 +73,14 @@ catalog/
   owasp.json        the ten OWASP categories
   attacks.json      per-finding-type attack checklists (noise + explanation)
   fingerprints.json technology signatures
-  wordlists/        built-in wordlists for the Intruder
+  wordlists/        built-in wordlists (Intruder, and feroxbuster: common.txt + extended.txt)
 docs/             these documents
 Dockerfile, docker-compose.yml   the autonomous image
 ```
 
 ## The API
 
-- `POST /api/analyze` `{url}` — run Phase 1, return the findings map.
+- `POST /api/analyze` `{url, discovery}` — run Phase 1, return the findings map. `discovery` is an optional object of booleans selecting the page-discovery techniques (`passive`, `jsparse`, `headless`, `subdomains`, `params`, `bruteforce`, `bruteforce_ext`); omitted, it defaults to the quiet pair (`passive` + `jsparse`).
 - `GET  /api/catalog` — the ten OWASP categories (so the UI renders them up front).
 - `GET  /api/tools` — which external tools are installed.
 - `GET  /api/capabilities` — which `(finding_type, attack_id)` steps can run now.

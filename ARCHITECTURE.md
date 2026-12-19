@@ -50,7 +50,7 @@ Near-silent. Behaves like an ordinary visitor plus a crawler. It never asserts "
 Steps:
 
 1. **Probe & fingerprint** the target (is it live, what stack runs it).
-2. **Crawl** to map pages, forms, parameters, cookies, upload points, admin endpoints, and APIs.
+2. **Crawl** to map pages, forms, parameters, cookies, upload points, admin endpoints, and APIs. How far the crawl reaches is set in the "Analysis options" menu (see roadmap item 8): quiet sources by default, with optional JavaScript rendering for SPA routes, subdomains, hidden-parameter and hidden-path discovery.
 3. **Fingerprint technologies** in depth: web server, language, CMS and its exact version, plugins and themes, and third-party bricks (form tools such as Ninja Forms, external services such as Tally or JotForm).
 4. **Cross-reference** detected software and versions against public known-vulnerability data to flag likely weak points.
 5. **File every finding** under the right OWASP Top 10 (2025) category.
@@ -102,12 +102,15 @@ Two product rules are baked into this model:
 | Edit and replay a request | Repeater | built in (direct HTTP) |
 | Live interception, pause, modify | Proxy | built-in capture proxy (`engine/proxy.py`) |
 | Crawl / map entry points | Spider | Katana (+ httpx for probing) |
+| JavaScript-rendered crawl (SPA routes) | (manual) | Katana headless + Chromium (done) |
+| Passive page discovery | (manual) | sitemap/robots + Wayback Machine CDX (done) |
 | Technology fingerprinting | (manual) | Wappalyzer core / WhatWeb |
 | Find the doors (automated checks) | Scanner (paid) | Nuclei (+ OWASP ZAP headless API) |
 | SQL injection testing | Repeater/Intruder, manual | sqlmap |
-| Fuzzing, path & admin discovery, brute force | Intruder | ffuf (+ feroxbuster) |
+| Hidden-parameter discovery | Intruder | Arjun (done) |
+| Fuzzing, path & admin discovery, brute force | Intruder | feroxbuster (short + large lists, done), ffuf |
 | WordPress-specific checks | (plugin) | WPScan |
-| Recon / DNS | (manual) | subfinder, dnsx |
+| Recon / DNS / subdomains | (manual) | subfinder (done), dnsx |
 | Known-vuln cross-reference | (manual) | NVD CVE lookup by software version (done) |
 | Guided UI + orchestration | — | the part unique to Prowl |
 
@@ -200,23 +203,30 @@ user sees, then the real capability wired in behind each door.
 7. **More tools (idea).** Widen the toolbox within Prowl's web scope: **Nikto** for server
    misconfiguration scanning (Phase 1), **amass** alongside subfinder for deeper subdomain
    recon, and **Hydra** for credential brute force on login forms (a loud Phase 2 step).
-8. **Deep page discovery (implemented).** Phase 1 widens the page surface along an
-   escalating chain that follows the noise indicator:
-   - *Silent (default):* read **robots.txt** and **sitemap.xml**, and pull historically
-     known URLs from the **Wayback Machine** CDX API — all without touching the target.
-     This runs on every analysis.
-   - *Noisy (opt-in via the "Deep discovery" switch):* **feroxbuster** for recursive
-     directory brute force (ffuf does not recurse on its own), and **Arjun** for hidden
-     parameter discovery, which appends the parameters it finds as synthetic URLs so the
-     normal pipeline turns them into entry points. Bounded (short built-in wordlist, capped
-     threads, hard time limit) and run only after the heavy background tools finish, so it
-     never competes with them for a small host's resources.
-   Every URL found, whatever the source, lands in the same pool of findings, so the passive
-   sources fill the map before any noise is made.
-   - *Dropped:* a headless (JS-rendering) crawl pass was tried for modern-app routes but
-     removed; on a small host its browser processes starved the analysis. If revisited it
-     must run isolated, in a separate resource-capped container.
-9. **Sitemap view (idea).** A second lens on the Phase 1 findings, complementary to the
+8. **Deep page discovery (implemented).** Phase 1 widens the page surface through a set of
+   techniques exposed in the "Analysis options" menu, each a checkbox ordered from quietest
+   to loudest, with the quiet ones on by default. Every URL found, whatever the source, lands
+   in the same pool, so the quiet sources fill the map before any noise is made, and the
+   heavier techniques run only after the background tools finish so they never compete for a
+   small host's resources.
+   - *Passive (silent, default):* **robots.txt**, **sitemap.xml** and historically known URLs
+     from the **Wayback Machine** CDX API — without touching the target.
+   - *JavaScript endpoints (silent, default):* **katana -jc** parses routes hard-coded in the
+     site's scripts, which a plain crawl misses.
+   - *JavaScript rendering (moderate):* a headless **katana + chromium** crawl that renders
+     the page, so client-side routes in SPA frameworks (Vue, React, Angular) are discovered.
+     It is isolated in its own process group, its output is streamed so partial results
+     survive, and the whole group is killed when it finishes or times out — so a browser can
+     never linger and starve the host, the failure mode that forced an earlier attempt to be
+     pulled. On a constrained host it may time out and add little, but it never destabilises.
+   - *Subdomains (moderate):* **subfinder** passive discovery, then a shallow crawl of a few
+     of the hosts it finds (api., admin.…), merged into the same map.
+   - *Hidden parameters (noisy):* **Arjun** probes quiet pages for parameters they accept but
+     don't show, appended as synthetic URLs so the normal pipeline turns them into entry points.
+   - *Hidden paths (noisy):* **feroxbuster** recursive directory brute force (ffuf does not
+     recurse on its own), with a short built-in wordlist or, as a separate option, a large
+     multi-thousand-path list. Capped threads and a hard time limit keep both bounded.
+9. **Sitemap view (done).** A second lens on the Phase 1 findings, complementary to the
    OWASP view: an org-chart / tree of the whole site, rebuilt from the discovered URLs.
    Clicking a page unfolds everything testable on it (its forms, parameters and OWASP doors,
    with the same checklists and noise levels). Facet buttons above the tree highlight in

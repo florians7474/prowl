@@ -112,7 +112,7 @@ The logic behind the order is the thing Prowl is really teaching: least risky to
 
 Prowl does not reinvent the hard parts. In the spirit of assembling proven open source building blocks, it orchestrates mature, well-known tools behind a single simple interface, and adds the one thing none of them have: guidance. Each building block below maps to a phase of Prowl's workflow.
 
-The autonomous image ships a core toolset preinstalled: **webanalyze, httpx, Katana, Nuclei, ffuf, subfinder, dnsx, sqlmap, feroxbuster and Arjun**. The heavier tools (OWASP ZAP, WPScan) are left out to keep the image lean and can be added when their specific coverage is wanted. Any tool that is present is used; anything absent falls back to the built-in baseline.
+The autonomous image ships a core toolset preinstalled: **webanalyze, httpx, Katana, Nuclei, ffuf, subfinder, dnsx, sqlmap, feroxbuster and Arjun**, plus **Chromium** for Katana's JavaScript-rendering crawl. The heavier tools (OWASP ZAP, WPScan) are left out to keep the image lean and can be added when their specific coverage is wanted. Any tool that is present is used; anything absent falls back to the built-in baseline.
 
 ### Request replay and interception (equivalent to Burp's Repeater and Proxy)
 
@@ -121,7 +121,7 @@ The autonomous image ships a core toolset preinstalled: **webanalyze, httpx, Kat
 
 ### Analysis and mapping (equivalent to Burp's Spider/crawler)
 
-- **[Katana](https://github.com/projectdiscovery/katana)** — a fast, modern web crawler to map pages and entry points.
+- **[Katana](https://github.com/projectdiscovery/katana)** — a fast, modern web crawler to map pages and entry points; also parses endpoints out of JavaScript and, as an option, renders the page in a headless Chromium to reach SPA (Vue/React/Angular) routes a plain crawl misses.
 - **[httpx](https://github.com/projectdiscovery/httpx)** — probes targets, follows redirects, and gathers basic facts about what is live.
 
 ### Technology detection
@@ -137,8 +137,8 @@ The autonomous image ships a core toolset preinstalled: **webanalyze, httpx, Kat
 
 - **[sqlmap](https://github.com/sqlmapproject/sqlmap)** — the reference engine for detecting and exploiting SQL injection, driven behind a guided step.
 - **[ffuf](https://github.com/ffuf/ffuf)** — fast fuzzer used for the "Intruder" style steps: directory and admin-panel discovery, and controlled brute force.
-- **[feroxbuster](https://github.com/epi052/feroxbuster)** — recursive content and path discovery, powering the opt-in "Deep discovery" tier.
-- **[Arjun](https://github.com/s0md3v/Arjun)** — hidden HTTP parameter discovery, run alongside feroxbuster in the "Deep discovery" tier.
+- **[feroxbuster](https://github.com/epi052/feroxbuster)** — recursive content and path discovery, offered in the "Analysis options" menu with a short built-in wordlist or a large multi-thousand-path list.
+- **[Arjun](https://github.com/s0md3v/Arjun)** — hidden HTTP parameter discovery, one of the opt-in techniques in the "Analysis options" menu.
 
 ### Technology-specific modules
 
@@ -146,7 +146,7 @@ The autonomous image ships a core toolset preinstalled: **webanalyze, httpx, Kat
 
 ### Reconnaissance and DNS
 
-- **[subfinder](https://github.com/projectdiscovery/subfinder)** — subdomain discovery.
+- **[subfinder](https://github.com/projectdiscovery/subfinder)** — passive subdomain discovery; as an option, the hosts it finds are then briefly crawled and folded into the same map.
 - **[dnsx](https://github.com/projectdiscovery/dnsx)** — DNS toolkit for resolving and probing.
 
 ### The interface and orchestration (the part that is uniquely Prowl)
