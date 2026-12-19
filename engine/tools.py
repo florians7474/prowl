@@ -30,6 +30,8 @@ TOOL_BINARIES = {
     "dnsx": "DNS toolkit",
     "sqlmap": "SQL injection",
     "wpscan": "WordPress scanning",
+    "feroxbuster": "Recursive content discovery (hidden directories and files)",
+    "arjun": "Hidden HTTP parameter discovery",
 }
 
 
@@ -125,25 +127,6 @@ def katana_crawl(url: str, depth=2, timeout=150, cookie=""):
     return _katana_run(cmd, cookie, timeout)
 
 
-def _chromium_path():
-    for name in ("chromium", "chromium-browser", "google-chrome", "chrome"):
-        if which(name):
-            return name
-    return None
-
-
-def katana_headless(url: str, depth=1, timeout=120, cookie=""):
-    """A separate, best-effort headless crawl (renders JS so client-side routes in
-    Vue/React/Angular apps show up). Shallow and short so it can only add to the main
-    crawl, never slow it down or break it. Returns extra URLs, or None."""
-    if not which("katana") or not _chromium_path():
-        return None
-    cmd = ["katana", "-u", url, "-jsonl", "-silent",
-           "-d", str(depth), "-c", "5", "-timeout", "10", "-rl", "120",
-           "-headless", "-no-sandbox", "-jc"]
-    return _katana_run(cmd, cookie, timeout)
-
-
 def _katana_run(cmd, cookie, timeout):
     if cookie:
         cmd = cmd + ["-H", f"Cookie: {cookie}"]
@@ -172,6 +155,67 @@ def _katana_run(cmd, cookie, timeout):
 def _katana_endpoint(obj):
     req = obj.get("request") or {}
     return req.get("endpoint") or obj.get("endpoint") or obj.get("url")
+
+
+# ---- feroxbuster (recursive content discovery) and arjun (hidden parameters) ----
+# These power the "noisy" discovery tier: they actively brute-force paths and
+# parameters, so they are opt-in and kept tightly bounded (short wordlist, capped
+# threads, hard time limit) to stay safe on a small host.
+
+def feroxbuster_scan(url: str, cookie="", timeout=200):
+    """Brute-force hidden directories and files under the target, return the URLs
+    that responded (one level of recursion), or None. Bounded so it cannot run away
+    on a small VM: short built-in wordlist, capped threads, 150s internal time limit."""
+    if not which("feroxbuster"):
+        return None
+    wordlist = os.path.join(_WORDLIST_DIR, "common.txt")
+    if not os.path.exists(wordlist):
+        return None
+    cmd = ["feroxbuster", "-u", url, "-w", wordlist, "--silent", "-k",
+           "-t", "20", "-d", "2", "--timeout", "7", "--time-limit", "150s",
+           "-s", "200,204,301,302,307,401,403,405"]
+    if cookie:
+        cmd += ["-H", f"Cookie: {cookie}"]
+    code, out, _ = _run(cmd, timeout=timeout)
+    if not out:
+        return None
+    seen, urls = set(), []
+    for line in out.splitlines():
+        line = line.strip()
+        if line.startswith("http") and line not in seen:
+            seen.add(line)
+            urls.append(line)
+    return urls or None
+
+
+def arjun_scan(url: str, cookie="", timeout=90):
+    """Discover hidden HTTP query parameters the page quietly accepts, return their
+    names, or None. One endpoint per call; kept short so it stays light."""
+    if not which("arjun"):
+        return None
+    out = tempfile.NamedTemporaryFile("w", suffix=".json", delete=False)
+    out.close()
+    cmd = ["arjun", "-u", url, "-oJ", out.name, "-q", "-t", "10"]
+    if cookie:
+        cmd += ["--headers", f"Cookie: {cookie}"]
+    try:
+        _run(cmd, timeout=timeout)
+        with open(out.name, encoding="utf-8") as fh:
+            data = json.load(fh)
+        params, seen = [], set()
+        for info in data.values():
+            for p in (info.get("params") or []):
+                if p and p not in seen:
+                    seen.add(p)
+                    params.append(p)
+        return params or None
+    except (OSError, json.JSONDecodeError, ValueError):
+        return None
+    finally:
+        try:
+            os.remove(out.name)
+        except OSError:
+            pass
 
 
 # ---- nuclei (template-based detection) ----

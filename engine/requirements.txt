@@ -2,3 +2,4 @@ fastapi>=0.110
 uvicorn>=0.29
 requests>=2.31
 watchfiles>=0.21
+arjun>=2.2

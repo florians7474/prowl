@@ -122,6 +122,9 @@ body {
 }
 #sql-level:focus { outline: none; border-color: var(--accent); }
 .options-note { font-size: 12px; color: var(--muted); }
+.deep-toggle { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.deep-toggle input { width: 15px; height: 15px; cursor: pointer; }
+.deep-toggle span { font-size: 13px; color: var(--muted); font-weight: 600; }
 
 .progress {
   height: 4px;

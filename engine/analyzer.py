@@ -29,8 +29,9 @@ from fingerprint import fingerprint
 from tools import (
     webanalyze_fingerprint,
     katana_crawl,
-    katana_headless,
     nuclei_scan,
+    feroxbuster_scan,
+    arjun_scan,
     available as tools_available,
 )
 
@@ -158,12 +159,18 @@ def _get(sess, url, method="GET"):
         return None, str(exc)
 
 
-def analyze(target_url: str, auth=None) -> dict:
+def analyze(target_url: str, auth=None, deep=False) -> dict:
     """Run Phase 1 analysis and return the structured map.
 
     When `auth` carries a session cookie, the crawl runs authenticated: the
     baseline requests, katana's crawl and nuclei's scan all send the cookie, so
-    pages that sit behind a login are discovered and mapped too."""
+    pages that sit behind a login are discovered and mapped too.
+
+    When `deep` is set, the noisy discovery tier runs after the quiet pass:
+    feroxbuster brute-forces hidden paths and arjun probes for hidden parameters,
+    widening the attack surface at the cost of being loud. It is bounded and
+    best-effort, and runs only once the heavy background tools have finished so it
+    never competes with them for the host's resources."""
     if not re.match(r"^https?://", target_url, re.I):
         target_url = "http://" + target_url
 
@@ -420,6 +427,24 @@ def analyze(target_url: str, auth=None) -> dict:
         _add_katana_findings(findings, endpoints, base_domain)
         pages_fetched += _add_forms_from_crawl(sess, endpoints, base_domain, findings)
 
+    # ---- Join nuclei detections ----
+    nuclei_results = fut_nuclei.result()
+    if nuclei_results:
+        for n in nuclei_results:
+            findings.append(_nuclei_finding(n))
+
+    # The heavy background tools are done; the pool is free. Only now run the noisy
+    # tier, so feroxbuster and arjun never fight nuclei for the host's resources.
+    pool.shutdown(wait=False)
+    if deep:
+        new_eps = _deep_discovery(final_url, auth_cookie, endpoints or [], base_domain)
+        new_eps = [u for u in new_eps if u not in set(endpoints or [])]
+        if new_eps:
+            endpoints = list(dict.fromkeys(list(endpoints or []) + new_eps))
+            pages_fetched += len(new_eps)
+            _add_katana_findings(findings, new_eps, base_domain)
+            pages_fetched += _add_forms_from_crawl(sess, new_eps, base_domain, findings)
+
     # The in-scope pages discovered, de-duplicated: the backbone for the site-tree view.
     site_pages, _seen_pages = [], set()
     for u in [final_url] + list(endpoints or []):
@@ -429,14 +454,6 @@ def analyze(target_url: str, auth=None) -> dict:
         if key not in _seen_pages:
             _seen_pages.add(key)
             site_pages.append(key)
-
-    # ---- Join nuclei detections ----
-    nuclei_results = fut_nuclei.result()
-    if nuclei_results:
-        for n in nuclei_results:
-            findings.append(_nuclei_finding(n))
-
-    pool.shutdown(wait=False)
     findings = _dedupe_findings(findings)
 
     # Which tools actually ran this analysis (binary present = it was invoked).
@@ -450,7 +467,11 @@ def analyze(target_url: str, auth=None) -> dict:
         grouped[f.owasp]["findings"].append(asdict(f))
 
     # nuclei actively probes; without it the rest of Phase 1 stays near-silent.
-    noisiest = "moderate" if avail.get("nuclei") else "silent"
+    # The deep tier brute-forces paths and parameters, which is the loudest of all.
+    if deep and (avail.get("feroxbuster") or avail.get("arjun")):
+        noisiest = "noisy"
+    else:
+        noisiest = "moderate" if avail.get("nuclei") else "silent"
     return {
         "ok": True,
         "target": {
@@ -544,6 +565,41 @@ def _in_scope(url, base_domain):
     """True only for the target's own domain and its subdomains."""
     h = urlparse(url).netloc.split(":")[0].lower()
     return bool(h) and (h == base_domain or h.endswith("." + base_domain))
+
+
+def _deep_discovery(final_url, cookie, known, base_domain):
+    """The noisy tier: actively widen the surface. feroxbuster brute-forces hidden
+    paths; arjun probes a few quiet pages for hidden query parameters, which are
+    appended as synthetic URLs so the normal pipeline turns them into findings.
+    Bounded and best-effort: any failure just yields fewer URLs. Returns new,
+    in-scope URLs (logout links filtered out)."""
+    found = []
+
+    # 1. Hidden directories and files.
+    try:
+        fx = feroxbuster_scan(final_url, cookie=cookie) or []
+        found += [u for u in fx if _in_scope(u, base_domain) and not _LOGOUT_RE.search(u)]
+    except Exception:
+        pass
+
+    # 2. Hidden parameters, on up to 3 quiet in-scope HTML pages that have none yet.
+    candidates = []
+    for u in [final_url] + list(known):
+        if (u and u.startswith("http") and _in_scope(u, base_domain)
+                and not urlparse(u).query and not STATIC_EXT.search(urlparse(u).path)):
+            if u not in candidates:
+                candidates.append(u)
+        if len(candidates) >= 3:
+            break
+    for u in candidates:
+        try:
+            params = arjun_scan(u, cookie=cookie) or []
+        except Exception:
+            params = []
+        for p in params[:8]:
+            found.append(f"{u}?{p}=1")
+
+    return list(dict.fromkeys(found))
 
 
 def _passive_urls(sess, final_url, base_domain, limit=400):

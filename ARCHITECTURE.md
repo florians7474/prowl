@@ -200,18 +200,22 @@ user sees, then the real capability wired in behind each door.
 7. **More tools (idea).** Widen the toolbox within Prowl's web scope: **Nikto** for server
    misconfiguration scanning (Phase 1), **amass** alongside subfinder for deeper subdomain
    recon, and **Hydra** for credential brute force on login forms (a loud Phase 2 step).
-8. **Deep page discovery (idea).** Push Phase 1 much further at finding pages, as an
+8. **Deep page discovery (implemented).** Phase 1 widens the page surface along an
    escalating chain that follows the noise indicator:
-   - *Silent:* pull historically known URLs from Wayback Machine and Common Crawl
-     (**gau** / **waybackurls**), and read **robots.txt**, **sitemap.xml** and
-     **/.well-known** — all without touching the target.
-   - *Moderate:* run **Katana in headless mode** so JavaScript renders and modern-app
-     (React/Vue) routes are caught, and parse endpoints hard-coded in JS files.
-   - *Noisy:* **feroxbuster** for recursive directory brute force (ffuf does not recurse on
-     its own), **Arjun** for hidden GET/POST parameter discovery, both backed by the
-     **SecLists** wordlists rather than the small built-in list.
+   - *Silent (default):* read **robots.txt** and **sitemap.xml**, and pull historically
+     known URLs from the **Wayback Machine** CDX API — all without touching the target.
+     This runs on every analysis.
+   - *Noisy (opt-in via the "Deep discovery" switch):* **feroxbuster** for recursive
+     directory brute force (ffuf does not recurse on its own), and **Arjun** for hidden
+     parameter discovery, which appends the parameters it finds as synthetic URLs so the
+     normal pipeline turns them into entry points. Bounded (short built-in wordlist, capped
+     threads, hard time limit) and run only after the heavy background tools finish, so it
+     never competes with them for a small host's resources.
    Every URL found, whatever the source, lands in the same pool of findings, so the passive
    sources fill the map before any noise is made.
+   - *Dropped:* a headless (JS-rendering) crawl pass was tried for modern-app routes but
+     removed; on a small host its browser processes starved the analysis. If revisited it
+     must run isolated, in a separate resource-capped container.
 9. **Sitemap view (idea).** A second lens on the Phase 1 findings, complementary to the
    OWASP view: an org-chart / tree of the whole site, rebuilt from the discovered URLs.
    Clicking a page unfolds everything testable on it (its forms, parameters and OWASP doors,

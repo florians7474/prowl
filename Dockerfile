@@ -19,19 +19,19 @@ RUN mkdir -p /out && \
 FROM python:3.12-slim
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-      git ca-certificates \
-    && rm -rf /var/lib/apt/lists/*
-
-# Chromium powers katana's headless crawl (client-side routes in JS apps). Best-effort:
-# if it is unavailable, katana falls back to the plain crawl and nothing breaks.
-RUN apt-get update \
-    && (apt-get install -y --no-install-recommends chromium || true) \
+      git ca-certificates curl unzip \
     && rm -rf /var/lib/apt/lists/*
 
 # sqlmap (Python), exposed as a simple `sqlmap` command
 RUN git clone --depth 1 https://github.com/sqlmapproject/sqlmap.git /opt/sqlmap && \
     printf '#!/bin/sh\nexec python3 /opt/sqlmap/sqlmap.py "$@"\n' > /usr/local/bin/sqlmap && \
     chmod +x /usr/local/bin/sqlmap
+
+# feroxbuster: recursive content discovery for the noisy tier (prebuilt binary)
+RUN curl -sSL -o /tmp/ferox.zip \
+      https://github.com/epi052/feroxbuster/releases/latest/download/x86_64-linux-feroxbuster.zip \
+    && cd /tmp && unzip -q ferox.zip && mv feroxbuster /usr/local/bin/ \
+    && chmod +x /usr/local/bin/feroxbuster && rm -f /tmp/ferox.zip
 
 # The Go tools built in stage 1
 COPY --from=gotools /out/ /usr/local/bin/

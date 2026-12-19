@@ -25,6 +25,10 @@ function getAuth() {
 function saveAuthCookie(v) {
   try { localStorage.setItem("prowl_auth_cookie", (v || "").trim()); } catch (e) {}
 }
+function deepScanOn() {
+  const el = document.getElementById("deep-scan");
+  return !!(el && el.checked);
+}
 
 function t(key, ...args) {
   const cur = I18N[LANG] && I18N[LANG].ui ? I18N[LANG].ui[key] : undefined;
@@ -1106,7 +1110,7 @@ form.addEventListener("submit", async (e) => {
     const res = await fetch("/api/analyze", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ url, auth: getAuth() }),
+      body: JSON.stringify({ url, auth: getAuth(), deep: deepScanOn() }),
     });
     const data = await res.json();
     if (!data.ok) {
