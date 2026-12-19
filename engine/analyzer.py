@@ -29,6 +29,7 @@ from fingerprint import fingerprint
 from tools import (
     webanalyze_fingerprint,
     katana_crawl,
+    katana_headless,
     nuclei_scan,
     feroxbuster_scan,
     arjun_scan,
@@ -169,11 +170,13 @@ def analyze(target_url: str, auth=None, discovery=None) -> dict:
 
     `discovery` selects which page-discovery techniques run, ordered from quiet to
     loud (all default to the quiet pair when `discovery` is None):
-      passive     - sitemap, robots and the Wayback Machine (silent, default on)
-      jsparse     - endpoints parsed from the site's JavaScript (silent, default on)
-      subdomains  - passive subdomain discovery via subfinder (silent)
-      params      - hidden query parameters via arjun (noisy)
-      bruteforce  - hidden paths via feroxbuster (noisy)
+      passive        - sitemap, robots and the Wayback Machine (silent, default on)
+      jsparse        - endpoints parsed from the site's JavaScript (silent, default on)
+      headless       - JS-rendered crawl for SPA routes, via katana + browser (moderate)
+      subdomains     - subfinder discovery, then a shallow crawl of each (moderate)
+      params         - hidden query parameters via arjun (noisy)
+      bruteforce     - hidden paths via feroxbuster, short wordlist (noisy)
+      bruteforce_ext - hidden paths via feroxbuster, large wordlist (noisy)
     The noisy techniques are bounded and best-effort, and run only once the heavy
     background tools have finished so they never compete for the host's resources."""
     if not re.match(r"^https?://", target_url, re.I):
@@ -188,8 +191,10 @@ def analyze(target_url: str, auth=None, discovery=None) -> dict:
     do_passive = disc.get("passive", default_on)
     do_jsparse = disc.get("jsparse", default_on)
     do_subdomains = disc.get("subdomains", False)
+    do_headless = disc.get("headless", False)
     do_params = disc.get("params", False)
     do_brute = disc.get("bruteforce", False)
+    do_brute_ext = disc.get("bruteforce_ext", False)
 
     sess = _session(auth)
     findings: list[Finding] = []
@@ -438,10 +443,6 @@ def analyze(target_url: str, auth=None, discovery=None) -> dict:
             passive = [u for u in _passive_urls(sess, final_url, base_domain) if not _LOGOUT_RE.search(u)]
         except Exception:
             passive = []
-    # Passive subdomain discovery: add the roots of any subdomains found, so they
-    # show up on the map. Skipped for IP targets (no subdomains to enumerate).
-    if do_subdomains and not re.match(r"^\d+\.\d+\.\d+\.\d+$", parsed.netloc.split(":")[0]):
-        passive += _subdomain_urls(base_domain, parsed.scheme)
     endpoints = list(dict.fromkeys(list(endpoints or []) + passive)) or None
     if endpoints:
         pages_fetched += len(endpoints)
@@ -457,9 +458,11 @@ def analyze(target_url: str, auth=None, discovery=None) -> dict:
     # The heavy background tools are done; the pool is free. Only now run the noisy
     # tier, so feroxbuster and arjun never fight nuclei for the host's resources.
     pool.shutdown(wait=False)
-    if do_params or do_brute:
+    if do_headless or do_subdomains or do_params or do_brute or do_brute_ext:
         new_eps = _deep_discovery(final_url, auth_cookie, endpoints or [], base_domain,
-                                  do_params=do_params, do_brute=do_brute)
+                                  parsed.scheme, do_headless=do_headless,
+                                  do_subdomains=do_subdomains, do_params=do_params,
+                                  do_brute=do_brute, do_brute_ext=do_brute_ext)
         new_eps = [u for u in new_eps if u not in set(endpoints or [])]
         if new_eps:
             endpoints = list(dict.fromkeys(list(endpoints or []) + new_eps))
@@ -491,10 +494,12 @@ def analyze(target_url: str, auth=None, discovery=None) -> dict:
     # nuclei actively probes; without it the rest of Phase 1 stays near-silent.
     # The chosen discovery techniques raise the floor: brute force / parameter mining
     # are the loudest of all.
-    if (do_brute and avail.get("feroxbuster")) or (do_params and avail.get("arjun")):
+    if ((do_brute or do_brute_ext) and avail.get("feroxbuster")) or (do_params and avail.get("arjun")):
         noisiest = "noisy"
+    elif (do_headless and avail.get("katana")) or (do_subdomains and avail.get("subfinder")) or avail.get("nuclei"):
+        noisiest = "moderate"
     else:
-        noisiest = "moderate" if avail.get("nuclei") else "silent"
+        noisiest = "silent"
     return {
         "ok": True,
         "target": {
@@ -590,23 +595,56 @@ def _in_scope(url, base_domain):
     return bool(h) and (h == base_domain or h.endswith("." + base_domain))
 
 
-def _deep_discovery(final_url, cookie, known, base_domain, do_params=False, do_brute=False):
-    """The noisy tier: actively widen the surface. feroxbuster brute-forces hidden
-    paths (do_brute); arjun probes a few quiet pages for hidden query parameters
-    (do_params), which are appended as synthetic URLs so the normal pipeline turns
-    them into findings. Bounded and best-effort: any failure just yields fewer URLs.
-    Returns new, in-scope URLs (logout links filtered out)."""
+def _deep_discovery(final_url, cookie, known, base_domain, scheme,
+                    do_headless=False, do_subdomains=False,
+                    do_params=False, do_brute=False, do_brute_ext=False):
+    """The heavier discovery tier, run after the background tools so it never competes
+    with them. Each technique is bounded and best-effort: any failure just yields
+    fewer URLs. Returns new, in-scope URLs (logout links filtered out).
+      headless     - JS-rendered crawl (SPA routes)
+      subdomains   - subfinder, then a shallow crawl of a few discovered hosts
+      brute/ext    - feroxbuster hidden paths (short / large wordlist)
+      params       - arjun hidden parameters, appended as synthetic URLs"""
     found = []
 
-    # 1. Hidden directories and files.
-    if do_brute:
+    def _keep(urls):
+        return [u for u in (urls or [])
+                if _in_scope(u, base_domain) and not _LOGOUT_RE.search(u)]
+
+    # 1. Headless (JS-rendered) crawl for SPA routes.
+    if do_headless:
         try:
-            fx = feroxbuster_scan(final_url, cookie=cookie) or []
-            found += [u for u in fx if _in_scope(u, base_domain) and not _LOGOUT_RE.search(u)]
+            found += _keep(katana_headless(final_url, cookie=cookie))
         except Exception:
             pass
 
-    # 2. Hidden parameters, on up to 3 quiet in-scope HTML pages that have none yet.
+    # 2. Subdomains: discover with subfinder, then shallow-crawl a few of them.
+    if do_subdomains and not re.match(r"^\d+\.\d+\.\d+\.\d+$", base_domain):
+        try:
+            subs = subfinder_run(base_domain) or []
+        except Exception:
+            subs = []
+        for s in subs[:6]:
+            root = f"{scheme}://{s}/"
+            found.append(root)
+            try:
+                found += _keep(katana_crawl(root, depth=1, timeout=60, cookie=cookie))
+            except Exception:
+                pass
+
+    # 3. Hidden directories and files: short list, then the large one.
+    if do_brute:
+        try:
+            found += _keep(feroxbuster_scan(final_url, cookie=cookie))
+        except Exception:
+            pass
+    if do_brute_ext:
+        try:
+            found += _keep(feroxbuster_scan(final_url, cookie=cookie, timeout=380, extended=True))
+        except Exception:
+            pass
+
+    # 4. Hidden parameters, on up to 3 quiet in-scope HTML pages that have none yet.
     if do_params:
         candidates = []
         for u in [final_url] + list(known):
@@ -625,15 +663,6 @@ def _deep_discovery(final_url, cookie, known, base_domain, do_params=False, do_b
                 found.append(f"{u}?{p}=1")
 
     return list(dict.fromkeys(found))
-
-
-def _subdomain_urls(domain, scheme):
-    """Passive subdomain discovery turned into root URLs to add to the map, or []."""
-    try:
-        subs = subfinder_run(domain) or []
-    except Exception:
-        subs = []
-    return [f"{scheme}://{s}/" for s in subs]
 
 
 def _passive_urls(sess, final_url, base_domain, limit=400):

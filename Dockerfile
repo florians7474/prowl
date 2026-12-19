@@ -22,6 +22,14 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       git ca-certificates curl unzip \
     && rm -rf /var/lib/apt/lists/*
 
+# Chromium powers the optional JavaScript-rendering crawl (katana -headless), which
+# reaches SPA routes a plain crawl misses. Best-effort: if it is absent, that one
+# discovery option simply returns nothing and the rest of the engine is unaffected.
+# The engine runs it isolated and kills its whole process group, so it cannot linger.
+RUN apt-get update \
+    && (apt-get install -y --no-install-recommends chromium || true) \
+    && rm -rf /var/lib/apt/lists/*
+
 # sqlmap (Python), exposed as a simple `sqlmap` command
 RUN git clone --depth 1 https://github.com/sqlmapproject/sqlmap.git /opt/sqlmap && \
     printf '#!/bin/sh\nexec python3 /opt/sqlmap/sqlmap.py "$@"\n' > /usr/local/bin/sqlmap && \

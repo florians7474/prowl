@@ -16,8 +16,10 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import signal
 import subprocess
 import tempfile
+import threading
 
 # The open source tools Prowl knows how to drive, and what each one is for.
 TOOL_BINARIES = {
@@ -173,6 +175,86 @@ def _katana_run(cmd, cookie, timeout):
     return urls or None
 
 
+def _chrome_path():
+    for name in ("chromium", "chromium-browser", "chromium-headless-shell",
+                 "google-chrome", "google-chrome-stable", "chrome"):
+        if which(name):
+            return name
+    return None
+
+
+def _kill_group(p):
+    """Force-kill a process and every child it spawned (its process group), so a
+    headless Chromium can never linger and starve the host. Safe to call twice."""
+    try:
+        os.killpg(os.getpgid(p.pid), signal.SIGKILL)
+    except (ProcessLookupError, PermissionError, OSError):
+        try:
+            p.kill()
+        except Exception:
+            pass
+    try:
+        p.wait(timeout=5)
+    except Exception:
+        pass
+
+
+def katana_headless(url: str, depth=1, timeout=100, cookie=""):
+    """Headless (JS-rendering) crawl: launches a real browser so client-side routes
+    in SPA frameworks (Vue, React, Angular) are discovered. Heavy and best-effort.
+
+    Isolation is the whole point here: the browser runs in its own process group,
+    the output is streamed and kept even if the run is cut short, and the entire
+    group is killed at the end whether it finished or timed out, so nothing is left
+    running. On a constrained host it may time out and return little; it will never
+    leave processes behind. Returns extra URLs, or None."""
+    if not which("katana") or not _chrome_path():
+        return None
+    cmd = ["katana", "-u", url, "-jsonl", "-silent",
+           "-d", str(depth), "-c", "2", "-timeout", "10", "-rl", "120",
+           "-headless", "-no-sandbox", "-jc"]
+    if cookie:
+        cmd += ["-H", f"Cookie: {cookie}",
+                "-cos", r"logout|log-out|logoff|signout|sign-out|deconnexion|disconnect|destroy_session"]
+    try:
+        p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                             text=True, start_new_session=True)
+    except (OSError, ValueError):
+        return None
+    lines = []
+
+    def _reader():
+        try:
+            for line in p.stdout:
+                lines.append(line)
+        except Exception:
+            pass
+
+    th = threading.Thread(target=_reader, daemon=True)
+    th.start()
+    try:
+        p.wait(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        pass
+    _kill_group(p)
+    th.join(timeout=3)
+
+    seen, urls = set(), []
+    for line in lines:
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            obj = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        ep = _katana_endpoint(obj)
+        if ep and ep not in seen:
+            seen.add(ep)
+            urls.append(ep)
+    return urls or None
+
+
 def _katana_endpoint(obj):
     req = obj.get("request") or {}
     return req.get("endpoint") or obj.get("endpoint") or obj.get("url")
@@ -183,17 +265,21 @@ def _katana_endpoint(obj):
 # parameters, so they are opt-in and kept tightly bounded (short wordlist, capped
 # threads, hard time limit) to stay safe on a small host.
 
-def feroxbuster_scan(url: str, cookie="", timeout=200):
+def feroxbuster_scan(url: str, cookie="", timeout=200, extended=False):
     """Brute-force hidden directories and files under the target, return the URLs
-    that responded (one level of recursion), or None. Bounded so it cannot run away
-    on a small VM: short built-in wordlist, capped threads, 150s internal time limit."""
+    that responded, or None. Bounded so it cannot run away on a small VM: capped
+    threads and a hard internal time limit. `extended` swaps the short built-in list
+    for a much larger one (thousands of paths) and stays shallow to contain the cost."""
     if not which("feroxbuster"):
         return None
-    wordlist = os.path.join(_WORDLIST_DIR, "common.txt")
+    name = "extended.txt" if extended else "common.txt"
+    wordlist = os.path.join(_WORDLIST_DIR, name)
     if not os.path.exists(wordlist):
         return None
+    depth = "1" if extended else "2"
+    time_limit = "330s" if extended else "150s"
     cmd = ["feroxbuster", "-u", url, "-w", wordlist, "--silent", "-k",
-           "-t", "20", "-d", "2", "--timeout", "7", "--time-limit", "150s",
+           "-t", "20", "-d", depth, "--timeout", "7", "--time-limit", time_limit,
            "-s", "200,204,301,302,307,401,403,405"]
     if cookie:
         cmd += ["-H", f"Cookie: {cookie}"]

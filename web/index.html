@@ -59,14 +59,25 @@
           </span>
         </label>
 
+        <label class="opt" for="opt-headless">
+          <input id="opt-headless" type="checkbox" data-disc="headless" />
+          <span class="opt-text">
+            <span class="opt-head">
+              <span class="opt-label" data-i18n="opt_headless">JavaScript rendering</span>
+              <span class="noise moderate" data-i18n="noise_moderate">moderate</span>
+            </span>
+            <span class="opt-note" data-i18n="opt_headless_note">Runs a real browser to reach pages that only appear once scripts run (Vue, React…). Slow.</span>
+          </span>
+        </label>
+
         <label class="opt" for="opt-subdomains">
           <input id="opt-subdomains" type="checkbox" data-disc="subdomains" />
           <span class="opt-text">
             <span class="opt-head">
               <span class="opt-label" data-i18n="opt_subdomains">Subdomains</span>
-              <span class="noise silent" data-i18n="noise_silent">silent</span>
+              <span class="noise moderate" data-i18n="noise_moderate">moderate</span>
             </span>
-            <span class="opt-note" data-i18n="opt_subdomains_note">Finds other hosts (api., admin.…) from public sources. Widens the map.</span>
+            <span class="opt-note" data-i18n="opt_subdomains_note">Finds other hosts (api., admin.…) from public sources, then briefly crawls them.</span>
           </span>
         </label>
 
@@ -89,6 +100,17 @@
               <span class="noise noisy" data-i18n="noise_noisy">noisy</span>
             </span>
             <span class="opt-note" data-i18n="opt_bruteforce_note">Tries many common paths to find unlinked pages. Loud: the target can log it.</span>
+          </span>
+        </label>
+
+        <label class="opt" for="opt-bruteforce-ext">
+          <input id="opt-bruteforce-ext" type="checkbox" data-disc="bruteforce_ext" />
+          <span class="opt-text">
+            <span class="opt-head">
+              <span class="opt-label" data-i18n="opt_bruteforce_ext">Hidden paths — large list</span>
+              <span class="noise noisy" data-i18n="noise_noisy">noisy</span>
+            </span>
+            <span class="opt-note" data-i18n="opt_bruteforce_ext_note">Same as above with a much larger wordlist (thousands of paths). Finds more, much slower and louder.</span>
           </span>
         </label>
       </div>
