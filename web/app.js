@@ -282,19 +282,31 @@ function renderSitemapTree() {
 
 function sitemapNode(node, label) {
   const li = el("li", "sm-node");
-  const row = el("div", "sm-row");
-  row.appendChild(el("span", "sm-name", label));
-  if (node.page) {
-    row.classList.add("is-page");
-    const n = (SITE_PAGE_FINDINGS[node.page] || []).length;
-    if (n) row.appendChild(el("span", "sm-count", String(n)));
-    if (SITE_SELECTED === node.page) row.classList.add("active");
-    row.addEventListener("click", () => { SITE_SELECTED = node.page; renderSitemapTree(); renderSitemapDetail(); });
-  }
-  li.appendChild(row);
+  const box = el("div", "sm-box");
   const kids = Object.keys(node.children).sort();
+
+  const tg = el("span", "sm-toggle", kids.length ? "▾" : "");
   if (kids.length) {
-    const cul = el("ul", "sm-children");
+    tg.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const c = li.classList.toggle("collapsed");
+      tg.textContent = c ? "▸" : "▾";
+    });
+  }
+  box.appendChild(tg);
+  box.appendChild(el("span", "sm-label", label));
+
+  if (node.page) {
+    box.classList.add("is-page");
+    const n = (SITE_PAGE_FINDINGS[node.page] || []).length;
+    if (n) box.appendChild(el("span", "sm-count", String(n)));
+    if (SITE_SELECTED === node.page) box.classList.add("active");
+    box.addEventListener("click", () => { SITE_SELECTED = node.page; renderSitemapTree(); renderSitemapDetail(); });
+  }
+  li.appendChild(box);
+
+  if (kids.length) {
+    const cul = el("ul");
     for (const s of kids) cul.appendChild(sitemapNode(node.children[s], s));
     li.appendChild(cul);
   }
