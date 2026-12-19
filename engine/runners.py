@@ -940,12 +940,17 @@ def csrf_check(url, probe=None):
     chain = L(lang, " Replayed under your captured session.",
                     " Rejoué sous votre session capturée.") if sessioned else ""
 
-    if form["method"] != "post":
+    method = form["method"]
+    # A GET form with no token is an ordinary read-only request, so CSRF does not
+    # apply. A GET form that *carries* a token is a state-changing action guarded by
+    # that token (a password change behind a nonce, as DVWA does), so it is worth
+    # testing just like a POST.
+    if method == "get" and real_token is None:
         return _result("info",
             L(lang,
-              "This form submits with GET, normally a read-only request where CSRF does not apply. CSRF matters for state-changing POST forms.",
-              "Ce formulaire envoie en GET, normalement une requête en lecture seule où le CSRF ne s'applique pas. Le CSRF concerne les formulaires POST qui modifient l'état."),
-            "method=GET; fields: " + ", ".join(i["name"] for i in form["inputs"]))
+              "This form submits with GET and carries no anti-CSRF token, so it reads as an ordinary read-only request where CSRF does not apply.",
+              "Ce formulaire envoie en GET et ne porte aucun jeton anti-CSRF : il se lit comme une requête en lecture seule où le CSRF ne s'applique pas."),
+            "method=GET, no token; fields: " + ", ".join(i["name"] for i in form["inputs"]))
 
     # Submission body built from the form's own default values; a benign marker
     # fills empty fields. Sent from a cross-site origin to mimic a forged request.
@@ -978,11 +983,16 @@ def csrf_check(url, probe=None):
             detail + chain,
             **(dict(G(lang, "csrf"), severity="High") if confirmed else G(lang, "csrf")))
 
-    # A token is present -> submit WITHOUT it to check the server actually enforces it.
+    # A token is present -> submit WITHOUT it, with the form's own method, to check
+    # the server actually enforces it.
     no_token = {k: v for k, v in body.items() if k != real_token["name"]}
     try:
-        rn = requests.post(act_url, data=no_token, timeout=15,
-                           headers=_hdrs(cross), allow_redirects=True)
+        if method == "get":
+            rn = requests.get(act_url, params=no_token, timeout=15,
+                              headers=_hdrs(cross), allow_redirects=True)
+        else:
+            rn = requests.post(act_url, data=no_token, timeout=15,
+                               headers=_hdrs(cross), allow_redirects=True)
     except requests.RequestException:
         return _result("inconclusive",
             L(lang, "An anti-CSRF token is present but the enforcement replay could not run.",
