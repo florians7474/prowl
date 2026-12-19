@@ -219,7 +219,13 @@ def main():
     host = os.environ.get("PROWL_HOST", "127.0.0.1")
     port = int(os.environ.get("PROWL_PORT", "8787"))
     print(f"\n  Prowl engine running.  Open  http://{host}:{port}  in your browser.\n")
-    uvicorn.run(app, host=host, port=port)
+    if os.environ.get("PROWL_DEV") == "1":
+        # Dev mode: reload the engine when its source changes, so a code change
+        # needs no image rebuild (pair with the bind mounts in the dev compose).
+        uvicorn.run("main:app", host=host, port=port, reload=True,
+                    reload_dirs=[os.path.dirname(os.path.abspath(__file__))])
+    else:
+        uvicorn.run(app, host=host, port=port)
 
 
 if __name__ == "__main__":

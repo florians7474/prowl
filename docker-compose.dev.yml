@@ -1,0 +1,22 @@
+# Development override: run the live code from this checkout with auto-reload,
+# so a code change needs only `git pull` (no image rebuild).
+#
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d
+#   # or simply:  ./dev.sh
+#
+# The engine source files are mounted individually (not the whole engine
+# directory) so the technology fingerprints baked into the image stay in place.
+# Python changes reload automatically; web and catalog changes just need a
+# browser refresh. After adding a NEW engine module, mount it here too.
+services:
+  prowl:
+    environment:
+      - PROWL_DEV=1
+    volumes:
+      - ./engine/main.py:/app/engine/main.py
+      - ./engine/analyzer.py:/app/engine/analyzer.py
+      - ./engine/runners.py:/app/engine/runners.py
+      - ./engine/tools.py:/app/engine/tools.py
+      - ./engine/proxy.py:/app/engine/proxy.py
+      - ./web:/app/web
+      - ./catalog:/app/catalog
