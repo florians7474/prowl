@@ -860,6 +860,24 @@ _CSRF_REJECT_RE = re.compile(
     r"request\s*forgery\s*(detected|blocked)", re.I)
 
 
+# A form whose fields or submit button point at a change (not a plain search) is
+# worth a CSRF test even over GET: some apps change state on a tokenless GET.
+_STATE_CHANGE_RE = re.compile(
+    r"change|update|delete|remove|destroy|save|store|add|create|insert|edit|"
+    r"modif|reset|passwd|password|pwd|transfer|pay|grant|revoke|disable|enable", re.I)
+
+
+def _looks_state_changing(form):
+    for i in form["inputs"]:
+        if i.get("type") == "password":
+            return True
+        if _STATE_CHANGE_RE.search(i.get("name") or ""):
+            return True
+        if i.get("type") in ("submit", "button") and _STATE_CHANGE_RE.search(i.get("value") or ""):
+            return True
+    return False
+
+
 def _csrf_rejected(resp):
     """True when the server clearly refused the submission (status or token error)."""
     if resp is None:
@@ -941,16 +959,15 @@ def csrf_check(url, probe=None):
                     " Rejoué sous votre session capturée.") if sessioned else ""
 
     method = form["method"]
-    # A GET form with no token is an ordinary read-only request, so CSRF does not
-    # apply. A GET form that *carries* a token is a state-changing action guarded by
-    # that token (a password change behind a nonce, as DVWA does), so it is worth
-    # testing just like a POST.
-    if method == "get" and real_token is None:
+    # A GET form is testable when it carries a token (a nonce-guarded action) or when
+    # its fields point at a change (a password change, a delete). A plain GET form
+    # with neither reads as a read-only request, where CSRF does not apply.
+    if method == "get" and real_token is None and not _looks_state_changing(form):
         return _result("info",
             L(lang,
-              "This form submits with GET and carries no anti-CSRF token, so it reads as an ordinary read-only request where CSRF does not apply.",
-              "Ce formulaire envoie en GET et ne porte aucun jeton anti-CSRF : il se lit comme une requête en lecture seule où le CSRF ne s'applique pas."),
-            "method=GET, no token; fields: " + ", ".join(i["name"] for i in form["inputs"]))
+              "This form submits with GET, carries no anti-CSRF token and changes nothing, so it reads as an ordinary read-only request where CSRF does not apply.",
+              "Ce formulaire envoie en GET, ne porte aucun jeton anti-CSRF et ne modifie rien : il se lit comme une requête en lecture seule où le CSRF ne s'applique pas."),
+            "method=GET, read-only; fields: " + ", ".join(i["name"] for i in form["inputs"]))
 
     # Submission body built from the form's own default values; a benign marker
     # fills empty fields. Sent from a cross-site origin to mimic a forged request.
@@ -962,8 +979,12 @@ def csrf_check(url, probe=None):
         detail = "No anti-CSRF token field in the form."
         confirmed = False
         try:
-            rp = requests.post(act_url, data=body, timeout=15,
-                               headers=_hdrs(cross), allow_redirects=True)
+            if method == "get":
+                rp = requests.get(act_url, params=body, timeout=15,
+                                  headers=_hdrs(cross), allow_redirects=True)
+            else:
+                rp = requests.post(act_url, data=body, timeout=15,
+                                   headers=_hdrs(cross), allow_redirects=True)
             bounced = _redirected_away(rp, act_url)
             confirmed = rp.status_code < 400 and not _csrf_rejected(rp) and not bounced
             detail += " Cross-origin replay -> HTTP %d%s." % (
