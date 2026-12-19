@@ -845,7 +845,74 @@ applyStaticI18n();
     saveAuthCookie(input.value);
     refreshState();
   });
+
+  const sweepBtn = document.getElementById("authz-sweep");
+  const sweepOut = document.getElementById("authz-sweep-out");
+  if (sweepBtn && sweepOut) {
+    sweepBtn.addEventListener("click", () => runAuthzSweep(sweepBtn, sweepOut));
+  }
 })();
+
+// Chaining: run the authorization check across every id-bearing endpoint at once,
+// under the captured session, and surface only the ones that leak another user's data.
+async function runAuthzSweep(btn, out) {
+  const cookie = (localStorage.getItem("prowl_auth_cookie") || "").trim();
+  out.hidden = false;
+  out.innerHTML = "";
+  if (!cookie) { out.textContent = t("authz_sweep_need_session"); return; }
+
+  const seen = new Set();
+  const targets = [];
+  for (const cid in (grouped || {})) {
+    const entry = grouped[cid];
+    if (!entry || !entry.findings) continue;
+    for (const f of entry.findings) {
+      if (!CAPS.has(f.type + "|authz_check")) continue;
+      const url = f.entry_point || "";
+      if (!/^https?:/.test(url) || !/[?&][^=&]+=\d+/.test(url)) continue;
+      if (seen.has(url)) continue;
+      seen.add(url);
+      targets.push(f);
+    }
+  }
+  if (!targets.length) { out.textContent = t("authz_sweep_none"); return; }
+  const capped = targets.slice(0, 40);
+
+  btn.disabled = true;
+  const leaks = [];
+  for (let i = 0; i < capped.length; i++) {
+    const f = capped[i];
+    btn.textContent = t("authz_sweep_running", i + 1, capped.length);
+    let data;
+    try {
+      const res = await fetch("/api/test", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          finding_type: f.type, attack_id: "authz_check", url: f.entry_point,
+          probe: f.probe || null, level: 2, lang: LANG, auth: getAuth(),
+        }),
+      });
+      data = await res.json();
+    } catch (e) { data = { verdict: "error" }; }
+    TEST_RESULTS[f.entry_point + "||authz_check"] = { attack: { id: "authz_check" }, data };
+    if (data.verdict === "present") leaks.push({ f, data });
+  }
+  btn.disabled = false;
+  btn.textContent = t("authz_sweep");
+
+  out.innerHTML = "";
+  out.appendChild(el("div", "authz-sweep-summary", t("authz_sweep_result", leaks.length, capped.length)));
+  for (const { f, data } of leaks) {
+    const row = el("div", "authz-sweep-leak");
+    if (data.severity) {
+      const sv = data.severity.toLowerCase();
+      row.appendChild(el("span", "tr-sev sev-" + sv, t("sev_" + sv)));
+    }
+    row.appendChild(el("span", "authz-sweep-url", f.entry_point));
+    out.appendChild(row);
+  }
+}
 
 loadCatalog();
 loadCapabilities();

@@ -24,6 +24,13 @@ window.PROWL_I18N = {
       auth_title: "Authenticated session",
       auth_off: "off",
       auth_on: "on",
+      authz_sweep: "Run authorization sweep",
+      authz_sweep_need_session: "Set a session cookie first — this test needs your logged-in session.",
+      authz_sweep_none: "No id-bearing endpoints to sweep. Run an analysis first.",
+      authz_sweep_running: (i, n) => `Testing ${i} / ${n}…`,
+      authz_sweep_result: (leaks, total) => leaks
+        ? `${leaks} of ${total} endpoints leak another account's data:`
+        : `No cross-account leak across ${total} endpoints.`,
       auth_cookie_label: "Cookie header",
       auth_cookie_ph: "PHPSESSID=abcd1234; other=value",
       auth_help: "Prowl sends this cookie with every test so it can reach pages behind the login. It stays in this browser and is never saved on the server.",
@@ -198,6 +205,13 @@ window.PROWL_I18N = {
       auth_title: "Session authentifiée",
       auth_off: "inactive",
       auth_on: "active",
+      authz_sweep: "Balayage autorisation",
+      authz_sweep_need_session: "Définis d'abord un cookie de session — ce test a besoin de ta session connectée.",
+      authz_sweep_none: "Aucun endpoint à identifiant à balayer. Lance d'abord une analyse.",
+      authz_sweep_running: (i, n) => `Test ${i} / ${n}…`,
+      authz_sweep_result: (leaks, total) => leaks
+        ? `${leaks} endpoint(s) sur ${total} laissent fuiter les données d'un autre compte :`
+        : `Aucune fuite cross-compte sur ${total} endpoint(s).`,
       auth_cookie_label: "En-tête Cookie",
       auth_cookie_ph: "PHPSESSID=abcd1234; autre=valeur",
       auth_help: "Prowl envoie ce cookie à chaque test pour atteindre les pages derrière le login. Il reste dans ce navigateur et n'est jamais enregistré sur le serveur.",
