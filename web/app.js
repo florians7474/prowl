@@ -609,8 +609,35 @@ function buildStep(a, num, ftype, entryPoint, probe) {
 
   main.appendChild(top);
   main.appendChild(el("div", "step-exp", attackField(a, "explanation")));
+  if (runnable && String(a.id).startsWith("sqli")) {
+    main.appendChild(buildLevelRow());
+  }
   step.appendChild(main);
   return step;
+}
+
+// The SQL-injection strength lives on the test step itself: it is a property of
+// how hard to test this entry point, decided when you launch the attack.
+function buildLevelRow() {
+  const row = el("div", "step-level");
+  const lab = el("label", "step-level-lab", t("sql_depth"));
+  const sel = document.createElement("select");
+  sel.className = "lvl-select";
+  sel.setAttribute("aria-label", "sqlmap level");
+  [1, 2, 3, 4, 5].forEach((n) => {
+    const o = document.createElement("option");
+    o.value = String(n);
+    o.textContent = t("sql_" + n);
+    if (n === 2) o.selected = true;
+    sel.appendChild(o);
+  });
+  const id = "lvl-" + Math.random().toString(36).slice(2, 8);
+  sel.id = id;
+  lab.setAttribute("for", id);
+  row.appendChild(lab);
+  row.appendChild(sel);
+  row.appendChild(el("span", "step-level-note", t("options_note")));
+  return row;
 }
 
 function verdictLabel(v) {
@@ -634,7 +661,7 @@ async function runTest(btn, main, ftype, a, url, probe) {
         attack_id: a.id,
         url,
         probe: probe || null,
-        level: parseInt((document.getElementById("sql-level") || {}).value || "2", 10),
+        level: parseInt((main.querySelector(".lvl-select") || {}).value || "2", 10),
         lang: LANG,
         auth: getAuth(),
       }),
