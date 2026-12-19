@@ -959,6 +959,7 @@ form.addEventListener("submit", async (e) => {
     renderTiles();
     renderDetail();
     setupSitemap(data);
+    try { localStorage.setItem("prowl_last_result", JSON.stringify({ url, data })); } catch (e) {}
   } catch (err) {
     stopScanning();
     statusEl.classList.add("error");
@@ -968,6 +969,24 @@ form.addEventListener("submit", async (e) => {
     button.disabled = false;
   }
 });
+
+// Bring back the last analysis after a page refresh, so iterating on the UI
+// doesn't force a re-scan every time.
+function restoreLastResult() {
+  let saved;
+  try { saved = JSON.parse(localStorage.getItem("prowl_last_result") || "null"); } catch (e) { saved = null; }
+  if (!saved || !saved.data || !saved.data.ok) return;
+  const data = saved.data;
+  if (saved.url && !input.value) input.value = saved.url;
+  lastData = data;
+  statusEl.textContent = t("done", data.stats.findings, data.stats.pages_fetched);
+  renderSummary(data);
+  grouped = data.findings_by_category || grouped;
+  selected = CATEGORY_ORDER.find((cid) => grouped[cid] && grouped[cid].findings.length) || null;
+  renderTiles();
+  renderDetail();
+  setupSitemap(data);
+}
 
 // Language: apply the stored choice to the static UI and wire the two buttons.
 document.documentElement.lang = LANG;
@@ -1075,7 +1094,7 @@ async function runAuthzSweep(btn, out) {
   }
 }
 
-loadCatalog();
+loadCatalog().then(restoreLastResult);
 loadCapabilities();
 loadIntruderAvailable();
 
