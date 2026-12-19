@@ -412,6 +412,16 @@ def analyze(target_url: str, auth=None) -> dict:
         _add_katana_findings(findings, endpoints, base_domain)
         pages_fetched += _add_forms_from_crawl(sess, endpoints, base_domain, findings)
 
+    # The in-scope pages discovered, de-duplicated: the backbone for the site-tree view.
+    site_pages, _seen_pages = [], set()
+    for u in [final_url] + list(endpoints or []):
+        if not u or not u.startswith("http") or not _in_scope(u, base_domain):
+            continue
+        key = u.split("#", 1)[0]
+        if key not in _seen_pages:
+            _seen_pages.add(key)
+            site_pages.append(key)
+
     # ---- Join nuclei detections ----
     nuclei_results = fut_nuclei.result()
     if nuclei_results:
@@ -445,6 +455,7 @@ def analyze(target_url: str, auth=None) -> dict:
         },
         "technologies": _dedupe_tech(technologies),
         "findings_by_category": grouped,
+        "pages": site_pages,
         "stats": {
             "findings": len(findings),
             "pages_fetched": pages_fetched,

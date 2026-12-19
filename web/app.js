@@ -215,6 +215,118 @@ function renderDetail() {
   }
 }
 
+// ---- Site map (org-chart) view: a second lens over the Phase 1 pages ----
+
+let SITE_TREE = null;
+let SITE_PAGE_FINDINGS = {};
+let SITE_SELECTED = null;
+
+function pageKey(u) {
+  try { const p = new URL(u); const path = p.pathname.replace(/\/+$/, ""); return p.origin + (path || "/"); }
+  catch (e) { return null; }
+}
+
+// Which page a finding sits on, as a normalized key (no query, no fragment).
+function findingPageUrl(f) {
+  let u = null;
+  if (f.probe) u = f.probe.page || f.probe.target || f.probe.base || null;
+  if (!u) { const m = (f.entry_point || "").match(/https?:\/\/\S+/); if (m) u = m[0]; }
+  return u ? pageKey(u) : null;
+}
+
+function buildTree(keys) {
+  const root = { children: {}, page: null, label: null };
+  for (const k of keys) {
+    let p; try { p = new URL(k); } catch (e) { continue; }
+    if (root.label === null) root.label = p.host;
+    const segs = p.pathname.split("/").filter(Boolean);
+    if (!segs.length) { root.page = k; continue; }
+    let node = root;
+    for (const s of segs) { if (!node.children[s]) node.children[s] = { children: {}, page: null }; node = node.children[s]; }
+    node.page = k;
+  }
+  return root;
+}
+
+function setupSitemap(data) {
+  const vs = document.getElementById("view-switch");
+  const pages = (data.pages || []).map(pageKey).filter(Boolean);
+  SITE_PAGE_FINDINGS = {};
+  for (const cid in grouped) {
+    const e = grouped[cid];
+    if (!e || !e.findings) continue;
+    for (const f of e.findings) {
+      const k = findingPageUrl(f);
+      if (!k) continue;
+      (SITE_PAGE_FINDINGS[k] = SITE_PAGE_FINDINGS[k] || []).push(f);
+    }
+  }
+  const keys = new Set(pages);
+  for (const k in SITE_PAGE_FINDINGS) keys.add(k);
+  if (!keys.size) { vs.classList.add("hidden"); return; }
+  vs.classList.remove("hidden");
+  SITE_TREE = buildTree([...keys]);
+  SITE_SELECTED = null;
+  renderSitemapTree();
+  renderSitemapDetail();
+}
+
+function renderSitemapTree() {
+  const host = document.getElementById("sitemap-tree");
+  if (!host || !SITE_TREE) return;
+  host.innerHTML = "";
+  const ul = el("ul", "sm-root");
+  ul.appendChild(sitemapNode(SITE_TREE, SITE_TREE.label || "/"));
+  host.appendChild(ul);
+}
+
+function sitemapNode(node, label) {
+  const li = el("li", "sm-node");
+  const row = el("div", "sm-row");
+  row.appendChild(el("span", "sm-name", label));
+  if (node.page) {
+    row.classList.add("is-page");
+    const n = (SITE_PAGE_FINDINGS[node.page] || []).length;
+    if (n) row.appendChild(el("span", "sm-count", String(n)));
+    if (SITE_SELECTED === node.page) row.classList.add("active");
+    row.addEventListener("click", () => { SITE_SELECTED = node.page; renderSitemapTree(); renderSitemapDetail(); });
+  }
+  li.appendChild(row);
+  const kids = Object.keys(node.children).sort();
+  if (kids.length) {
+    const cul = el("ul", "sm-children");
+    for (const s of kids) cul.appendChild(sitemapNode(node.children[s], s));
+    li.appendChild(cul);
+  }
+  return li;
+}
+
+function renderSitemapDetail() {
+  const d = document.getElementById("sitemap-detail");
+  if (!d) return;
+  if (!SITE_SELECTED) { d.classList.add("hidden"); d.innerHTML = ""; return; }
+  d.classList.remove("hidden");
+  d.innerHTML = "";
+  d.appendChild(el("div", "detail-head", SITE_SELECTED));
+  const fs = SITE_PAGE_FINDINGS[SITE_SELECTED] || [];
+  if (!fs.length) { d.appendChild(el("div", "empty", t("sm_nothing"))); return; }
+  for (const f of fs) d.appendChild(buildFinding(f));
+}
+
+function showView(which) {
+  const sitemap = which === "sitemap";
+  document.getElementById("owasp-view").classList.toggle("hidden", sitemap);
+  document.getElementById("sitemap-view").classList.toggle("hidden", !sitemap);
+  document.getElementById("view-owasp").classList.toggle("active", !sitemap);
+  document.getElementById("view-sitemap").classList.toggle("active", sitemap);
+}
+(function initViewSwitch() {
+  const bo = document.getElementById("view-owasp");
+  const bs = document.getElementById("view-sitemap");
+  if (bo) bo.addEventListener("click", () => showView("owasp"));
+  if (bs) bs.addEventListener("click", () => showView("sitemap"));
+})();
+
 // A finding's title/description, in the current language when the backend
 // supplied a French variant (generated nuclei titles have none → English).
 function findingText(f, field) {
@@ -798,6 +910,7 @@ form.addEventListener("submit", async (e) => {
     selected = CATEGORY_ORDER.find((cid) => grouped[cid] && grouped[cid].findings.length) || null;
     renderTiles();
     renderDetail();
+    setupSitemap(data);
   } catch (err) {
     stopScanning();
     statusEl.classList.add("error");

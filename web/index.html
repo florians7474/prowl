@@ -79,10 +79,22 @@
     <!-- Root node of the map -->
     <section id="summary" class="summary hidden"></section>
 
+    <!-- View switch: OWASP categories vs. the site map -->
+    <div id="view-switch" class="view-switch hidden">
+      <button id="view-owasp" type="button" class="view-tab active" data-i18n="view_owasp">By OWASP category</button>
+      <button id="view-sitemap" type="button" class="view-tab" data-i18n="view_sitemap">Site map</button>
+    </div>
+
     <!-- The 10 OWASP tiles, on one line -->
-    <div class="tree">
+    <div id="owasp-view" class="tree">
       <div id="tiles" class="tiles"></div>
       <section id="detail" class="detail hidden"></section>
+    </div>
+
+    <!-- The site tree (org-chart) over the discovered pages -->
+    <div id="sitemap-view" class="sitemap hidden">
+      <div id="sitemap-tree" class="sitemap-tree"></div>
+      <section id="sitemap-detail" class="detail hidden"></section>
     </div>
 
     <p class="legend">
