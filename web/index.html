@@ -93,7 +93,15 @@
 
     <!-- The site tree (org-chart) over the discovered pages -->
     <div id="sitemap-view" class="sitemap hidden">
-      <div id="sitemap-tree" class="sitemap-tree"></div>
+      <div class="sm-frame">
+        <div id="sitemap-tree" class="sitemap-tree"></div>
+        <div class="sm-zoom">
+          <button id="sm-zoom-out" type="button" aria-label="Zoom out">&minus;</button>
+          <span id="sm-zoom-pct">100%</span>
+          <button id="sm-zoom-in" type="button" aria-label="Zoom in">+</button>
+          <button id="sm-zoom-fit" type="button" data-i18n="sm_fit">Fit</button>
+        </div>
+      </div>
       <section id="sitemap-detail" class="detail hidden"></section>
     </div>
 

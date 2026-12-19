@@ -220,6 +220,8 @@ function renderDetail() {
 let SITE_TREE = null;
 let SITE_PAGE_FINDINGS = {};
 let SITE_SELECTED = null;
+let SM_CANVAS = null;
+let SM_ZOOM = 1, SM_TX = 20, SM_TY = 20, SM_FITTED = false;
 
 function pageKey(u) {
   try { const p = new URL(u); const path = p.pathname.replace(/\/+$/, ""); return p.origin + (path || "/"); }
@@ -267,6 +269,7 @@ function setupSitemap(data) {
   vs.classList.remove("hidden");
   SITE_TREE = buildTree([...keys]);
   SITE_SELECTED = null;
+  SM_FITTED = false;
   renderSitemapTree();
   renderSitemapDetail();
 }
@@ -275,34 +278,39 @@ function renderSitemapTree() {
   const host = document.getElementById("sitemap-tree");
   if (!host || !SITE_TREE) return;
   host.innerHTML = "";
-  host.appendChild(sitemapNode(SITE_TREE, SITE_TREE.label || "/"));
+  SM_CANVAS = el("div", "sm-canvas");
+  SM_CANVAS.appendChild(sitemapNode(SITE_TREE, SITE_TREE.label || "/"));
+  host.appendChild(SM_CANVAS);
+  smApplyTransform();
   requestAnimationFrame(drawSitemapConnectors);
 }
 
-// Draw one smooth curve per parent→child link, measured from the real box
-// positions, so connectors never dangle past a box the way CSS borders did.
+// Draw one smooth curve per parent→child link, measured from layout offsets
+// (transform-independent) so connectors stay aligned at any zoom level.
 function drawSitemapConnectors() {
-  const host = document.getElementById("sitemap-tree");
   const view = document.getElementById("sitemap-view");
-  if (!host || !host.firstElementChild || (view && view.classList.contains("hidden"))) return;
+  if (!SM_CANVAS || (view && view.classList.contains("hidden"))) return;
   const NS = "http://www.w3.org/2000/svg";
-  let svg = host.querySelector("svg.sm-links");
-  if (!svg) { svg = document.createElementNS(NS, "svg"); svg.setAttribute("class", "sm-links"); host.insertBefore(svg, host.firstChild); }
-  const W = host.scrollWidth, H = host.scrollHeight;
+  let svg = SM_CANVAS.querySelector("svg.sm-links");
+  if (!svg) { svg = document.createElementNS(NS, "svg"); svg.setAttribute("class", "sm-links"); SM_CANVAS.insertBefore(svg, SM_CANVAS.firstChild); }
+  const W = SM_CANVAS.scrollWidth, H = SM_CANVAS.scrollHeight;
   svg.setAttribute("width", W); svg.setAttribute("height", H); svg.setAttribute("viewBox", "0 0 " + W + " " + H);
-  const hr = host.getBoundingClientRect();
-  const sx = host.scrollLeft, sy = host.scrollTop;
+  const local = (elm) => {
+    let x = 0, y = 0, n = elm;
+    while (n && n !== SM_CANVAS) { x += n.offsetLeft; y += n.offsetTop; n = n.offsetParent; }
+    return { x: x, y: y, w: elm.offsetWidth, h: elm.offsetHeight };
+  };
   let d = "";
-  host.querySelectorAll(".sm-node").forEach((node) => {
+  SM_CANVAS.querySelectorAll(".sm-node").forEach((node) => {
     if (node.classList.contains("collapsed")) return;
     const kidsWrap = node.querySelector(":scope > .sm-kids");
     const pbox = node.querySelector(":scope > .sm-box");
     if (!kidsWrap || !pbox) return;
-    const pr = pbox.getBoundingClientRect();
-    const px = pr.left + pr.width / 2 - hr.left + sx, py = pr.bottom - hr.top + sy;
+    const pr = local(pbox);
+    const px = pr.x + pr.w / 2, py = pr.y + pr.h;
     kidsWrap.querySelectorAll(":scope > .sm-node > .sm-box").forEach((cbox) => {
-      const cr = cbox.getBoundingClientRect();
-      const cx = cr.left + cr.width / 2 - hr.left + sx, cy = cr.top - hr.top + sy;
+      const cr = local(cbox);
+      const cx = cr.x + cr.w / 2, cy = cr.y;
       const dy = Math.max(14, (cy - py) / 2);
       d += "M" + px + "," + py + " C" + px + "," + (py + dy) + " " + cx + "," + (cy - dy) + " " + cx + "," + cy + " ";
     });
@@ -312,6 +320,68 @@ function drawSitemapConnectors() {
   path.setAttribute("d", d);
   svg.appendChild(path);
 }
+
+// ---- pan / zoom (drag the canvas, wheel or buttons to zoom, Fit to recenter) ----
+
+function smApplyTransform() {
+  if (SM_CANVAS) SM_CANVAS.style.transform = "translate(" + SM_TX + "px," + SM_TY + "px) scale(" + SM_ZOOM + ")";
+  const pct = document.getElementById("sm-zoom-pct");
+  if (pct) pct.textContent = Math.round(SM_ZOOM * 100) + "%";
+}
+
+function smZoomAt(nz, fx, fy) {
+  const frame = document.getElementById("sitemap-tree");
+  if (!frame) return;
+  const r = frame.getBoundingClientRect();
+  if (fx == null) { fx = r.width / 2; fy = r.height / 2; }
+  nz = Math.max(0.2, Math.min(2.5, nz));
+  const contentX = (fx - SM_TX) / SM_ZOOM, contentY = (fy - SM_TY) / SM_ZOOM;
+  SM_ZOOM = nz;
+  SM_TX = fx - contentX * nz;
+  SM_TY = fy - contentY * nz;
+  smApplyTransform();
+}
+
+function smFit() {
+  const frame = document.getElementById("sitemap-tree");
+  if (!frame || !SM_CANVAS) return;
+  const cw = SM_CANVAS.scrollWidth, ch = SM_CANVAS.scrollHeight;
+  if (!cw || !ch) return;
+  const r = frame.getBoundingClientRect();
+  const z = Math.max(0.2, Math.min(1, Math.min(r.width / cw, r.height / ch)));
+  SM_ZOOM = z;
+  SM_TX = Math.max(8, (r.width - cw * z) / 2);
+  SM_TY = Math.max(8, (r.height - ch * z) / 2);
+  smApplyTransform();
+}
+
+(function initSitemapNav() {
+  const frame = document.getElementById("sitemap-tree");
+  if (!frame) return;
+  let dragging = false, lx = 0, ly = 0;
+  frame.addEventListener("mousedown", (e) => {
+    if (e.target.closest(".sm-box") || e.target.closest(".sm-zoom")) return;
+    dragging = true; lx = e.clientX; ly = e.clientY; frame.classList.add("grabbing");
+  });
+  window.addEventListener("mousemove", (e) => {
+    if (!dragging) return;
+    SM_TX += e.clientX - lx; SM_TY += e.clientY - ly; lx = e.clientX; ly = e.clientY;
+    smApplyTransform();
+  });
+  window.addEventListener("mouseup", () => { dragging = false; frame.classList.remove("grabbing"); });
+  frame.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    const r = frame.getBoundingClientRect();
+    smZoomAt(SM_ZOOM * (e.deltaY < 0 ? 1.1 : 1 / 1.1), e.clientX - r.left, e.clientY - r.top);
+  }, { passive: false });
+  const zi = document.getElementById("sm-zoom-in");
+  const zo = document.getElementById("sm-zoom-out");
+  const zf = document.getElementById("sm-zoom-fit");
+  if (zi) zi.addEventListener("click", () => smZoomAt(SM_ZOOM * 1.2));
+  if (zo) zo.addEventListener("click", () => smZoomAt(SM_ZOOM / 1.2));
+  if (zf) zf.addEventListener("click", smFit);
+})();
+
 window.addEventListener("resize", () => requestAnimationFrame(drawSitemapConnectors));
 
 function sitemapNode(node, label) {
@@ -336,7 +406,12 @@ function sitemapNode(node, label) {
     const n = (SITE_PAGE_FINDINGS[node.page] || []).length;
     if (n) box.appendChild(el("span", "sm-count", String(n)));
     if (SITE_SELECTED === node.page) box.classList.add("active");
-    box.addEventListener("click", () => { SITE_SELECTED = node.page; renderSitemapTree(); renderSitemapDetail(); });
+    box.addEventListener("click", () => {
+      SITE_SELECTED = node.page;
+      if (SM_CANVAS) SM_CANVAS.querySelectorAll(".sm-box.active").forEach((b) => b.classList.remove("active"));
+      box.classList.add("active");
+      renderSitemapDetail();
+    });
   }
   wrap.appendChild(box);
 
@@ -366,7 +441,10 @@ function showView(which) {
   document.getElementById("sitemap-view").classList.toggle("hidden", !sitemap);
   document.getElementById("view-owasp").classList.toggle("active", !sitemap);
   document.getElementById("view-sitemap").classList.toggle("active", sitemap);
-  if (sitemap) requestAnimationFrame(drawSitemapConnectors);
+  if (sitemap) requestAnimationFrame(() => {
+    drawSitemapConnectors();
+    if (!SM_FITTED) { smFit(); SM_FITTED = true; }
+  });
 }
 (function initViewSwitch() {
   const bo = document.getElementById("view-owasp");
