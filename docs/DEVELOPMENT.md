@@ -5,8 +5,10 @@ findings organized by the OWASP Top 10, each with its ordered attack checklist a
 noise level. **Phase 2 (test)** runs individual attack steps for real against a
 specific entry point and returns a plain-language verdict. Both phases are working.
 Beyond the guided steps, a **Repeater** (edit and resend a request) and an **Intruder**
-(fire a wordlist at a FUZZ position) cover the manual side. The interface is bilingual
-(English and French).
+(fire a wordlist at a FUZZ position) cover the manual side, and a **live capture** proxy
+records traffic and can pause, edit and resend it. Testing can run **authenticated**: a
+session cookie (pasted, or taken in one click from a captured request) is carried through
+both phases. The interface is bilingual (English and French).
 
 The engine drives real open source tools when they are installed and falls back to a
 pure-Python baseline when they are not, so it runs with nothing installed and grows
@@ -33,6 +35,25 @@ baseline. Set `PROWL_HOST` / `PROWL_PORT` to change the bind address (the image 
 `PROWL_HOST=0.0.0.0`).
 
 Deployment, networking and VPN egress are covered in [DEPLOY.md](DEPLOY.md).
+
+## Fast iteration (dev mode)
+
+For iterating on the engine or interface, dev mode runs the live code from the checkout
+with auto-reload, so a change needs no image rebuild:
+
+```bash
+./dev.sh --build        # one-time: build once, then run with the code mounted
+# after that, to pick up new code:
+git pull                # engine changes reload automatically (uvicorn --reload)
+                        # web/catalog changes just need a browser refresh
+```
+
+`dev.sh` layers `docker-compose.dev.yml` over the base compose file: it bind-mounts the
+engine source, `web/` and `catalog/`, and sets `PROWL_DEV=1`, which makes the engine
+reload on source changes. Return to the normal image with `docker compose up -d`. The
+nuclei templates and webanalyze fingerprints are cached before the source is copied, so a
+code-only rebuild no longer re-downloads them; bump `TOOLDATA_REFRESH` in the `Dockerfile`
+(or build `--no-cache`) to refresh them.
 
 ## Layout
 
@@ -67,6 +88,8 @@ Dockerfile, docker-compose.yml   the autonomous image
 - `POST /api/repeat` `{method, url, headers, body}` — the Repeater: send one request, return the raw response.
 - `POST /api/intrude` `{url, words}` — the Intruder: fire a wordlist at the `FUZZ` position in `url`.
 - `GET  /api/intruder-available` — whether `ffuf` is installed (gates the Intruder button).
+- `POST /api/analyze` and `POST /api/test` also take an optional `auth` `{cookie}` so Phase 1 and Phase 2 run authenticated.
+- `GET /api/capture/status|flows`, `GET /api/capture/flow/{id}`, `POST /api/capture/start|stop|intercept|resolve|clear` — the live capture proxy.
 
 ## Extending
 

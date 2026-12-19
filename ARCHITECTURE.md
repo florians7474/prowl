@@ -100,7 +100,7 @@ Two product rules are baked into this model:
 | Phase / function | Burp equivalent | Open source brick |
 |---|---|---|
 | Edit and replay a request | Repeater | built in (direct HTTP) |
-| Live interception, pause, modify | Proxy | mitmproxy (planned) |
+| Live interception, pause, modify | Proxy | built-in capture proxy (`engine/proxy.py`) |
 | Crawl / map entry points | Spider | Katana (+ httpx for probing) |
 | Technology fingerprinting | (manual) | Wappalyzer core / WhatWeb |
 | Find the doors (automated checks) | Scanner (paid) | Nuclei (+ OWASP ZAP headless API) |
@@ -108,14 +108,18 @@ Two product rules are baked into this model:
 | Fuzzing, path & admin discovery, brute force | Intruder | ffuf (+ feroxbuster) |
 | WordPress-specific checks | (plugin) | WPScan |
 | Recon / DNS | (manual) | subfinder, dnsx |
-| Known-vuln cross-reference | (manual) | public CVE / advisory data by software version |
+| Known-vuln cross-reference | (manual) | NVD CVE lookup by software version (done) |
 | Guided UI + orchestration | — | the part unique to Prowl |
 
 The security capability comes from these proven tools. Prowl's own value is the orchestration layer and the guided, OWASP-organized, noise-aware experience on top.
 
-## Authenticated testing
+## Authenticated testing (done)
 
-Many of the most interesting attacks live behind a login. The engine must be able to authenticate as a user-supplied account and carry that session through Phase 1 and Phase 2, so the private part of an application can be mapped and tested, not just the public shell. Session handling runs through the mitmproxy layer so authenticated requests flow through the same intercept/replay machinery as everything else.
+Many of the most interesting attacks live behind a login, so the engine carries a user session through both phases. A session cookie drives it: Phase 1 crawls and fingerprints authenticated (never following logout links, so the session survives the scan), and every Phase 2 runner sends the cookie, so the private part of an application is mapped and tested, not just the public shell.
+
+The cookie reaches the engine two ways: pasted into the session panel, or taken in one click from a request seen in **live capture** — Prowl's own built-in intercepting proxy (`engine/proxy.py`), which records traffic and can pause, edit and resend it. Capturing the session removes the manual copy-paste entirely.
+
+Two tests chain off the session. The **authorization gate** proves whether broken access control is a real cross-account flaw (your session reaches another user's record that an anonymous visitor cannot) or just exposed public data, and an **authorization sweep** runs that check across every id-bearing endpoint at once and surfaces only the leaks.
 
 ## Suggested repository layout
 
@@ -152,8 +156,10 @@ user sees, then the real capability wired in behind each door.
    layer (`engine/tools.py`). Each tool is detected at runtime; when one is absent the
    engine falls back to its Python baseline. Wired behind Phase 1: `webanalyze` (the
    Wappalyzer engine) for fingerprinting, Katana for crawling, and Nuclei for
-   detection, all kept strictly within the target's own domain. Still to add here: the
-   known-vulnerability cross-reference by detected version.
+   detection, all kept strictly within the target's own domain. The
+   known-vulnerability cross-reference by detected version is wired in too: every
+   disclosed software/version (and the WordPress core version) is checked live against
+   the NVD CVE database and the real CVEs are listed on the finding.
 3. **v3 — guided testing (done).** Phase 2: each checklist step can run for real. A
    runner layer (`engine/runners.py`) performs one attack against a finding's entry
    point and returns a plain-language verdict (present / not_present / inconclusive /
@@ -166,7 +172,13 @@ user sees, then the real capability wired in behind each door.
    engine which steps are runnable (`/api/capabilities`) and shows a live Test button
    only for those; the rest stay `planned`. A confirmed verdict carries plain-language
    guidance (severity, impact, fix), a copy-pasteable command to reproduce it by hand,
-   and a collapsible raw tool log.
+   and a collapsible raw tool log. Runners added since: a **CSRF** test (token presence,
+   server-side enforcement, cross-site replay, state-changing GET forms), a **session
+   cookie** analysis (flags, token length and predictability), the **WordPress** checks
+   (user and plugin/theme enum, version CVE lookup, login brute force), the **file upload**
+   checks (dangerous-type upload and web-shell execution), the **CVE cross-reference** by
+   detected version, and an **authorization gate** that confirms broken access control
+   under a captured session.
 4. **v4 — manual tools (done).** Two tools sit beside the guided steps. The **Repeater**
    (`engine/repeater.py`, `POST /api/repeat`) takes a hand-edited request and returns the
    raw response. The **Intruder** (`ffuf_fuzz` in `engine/tools.py`, `POST /api/intrude`)
@@ -176,8 +188,10 @@ user sees, then the real capability wired in behind each door.
    and the engine's verdicts switch between English and French. English stays canonical;
    the French overlay lives in `web/i18n.js`, findings carry a French title/description,
    and `/api/test` takes a `lang` so runners answer in the chosen language.
-6. **v6 — the exploitation brick (Pounce) (idea).** The loudest, last step a checklist can
-   offer: take a confirmed finding and exploit it through Metasploit. Planned shape:
+6. **v6 — the exploitation brick (Pounce) (brick bundled; wiring in progress).** The loudest,
+   last step a checklist can offer: take a confirmed finding and exploit it through Metasploit.
+   Metasploit, Nikto, amass and Hydra are now bundled in the image; the RPC wiring and the
+   finding-to-module correlation index are the remaining work. Planned shape:
    Metasploit bundled directly in the image (weight is a non-issue on a lab host), `msfrpcd`
    run on localhost inside the container, and the engine acting as a local RPC client. A
    small, versioned correlation index in the catalog maps a finding to its module, keyed
@@ -274,7 +288,7 @@ user sees, then the real capability wired in behind each door.
    - **XML External Entity (XXE)**.
    - **Insecure deserialization**.
    - **Session and JWT attacks** (token tampering, weak or none algorithms, fixation).
-   - **Cross-Site Request Forgery (CSRF)**.
+   - **Cross-Site Request Forgery (CSRF)** (done).
    - **Open redirect** and **CORS misconfiguration**.
    - **Race conditions**.
    - **HTTP request smuggling**.
@@ -314,8 +328,10 @@ user sees, then the real capability wired in behind each door.
    whose default route is a VPN gateway), as the deployment doc already describes; this feature
    centralizes it inside the tool. Scope: for authorized testing from a controlled vantage, not
    for striking a target without a trace.
-22. **Later.** An authorization gate before active tests, live interception (mitmproxy), and
-   the known-vulnerability cross-reference by detected version.
+22. **Done since this list was written.** The authorization gate, live interception (via the
+   built-in capture proxy), the known-vulnerability cross-reference by detected version, the
+   CSRF test, the WordPress and file-upload checks, the session-cookie analysis, and taking the
+   authenticated session in one click from a captured request.
 
 ### Implementation notes
 
