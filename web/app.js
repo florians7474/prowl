@@ -574,6 +574,8 @@ function renderServer(data) {
       const info = el("div", "sv-info");
       info.appendChild(el("span", "sv-port", ":" + s.port));
       info.appendChild(el("span", "sv-name", svcLabel(s)));
+      const cb = cveBadge(s);
+      if (cb) info.appendChild(cb);
       row.appendChild(info);
       const btn = el("button", "sv-analyze", t("sv_analyze"));
       btn.type = "button";
@@ -590,6 +592,8 @@ function renderServer(data) {
       const info = el("div", "sv-info");
       info.appendChild(el("span", "sv-port", ":" + s.port));
       info.appendChild(el("span", "sv-name", svcLabel(s)));
+      const cb = cveBadge(s);
+      if (cb) info.appendChild(cb);
       card.appendChild(info);
       const note = (LANG === "fr" && s.note_fr) ? s.note_fr : s.note;
       if (note) card.appendChild(el("div", "sv-note", note));
@@ -607,6 +611,14 @@ function renderServer(data) {
     table.appendChild(r);
   });
   view.appendChild(table);
+}
+
+function cveBadge(s) {
+  if (!s.cve_total) return null;
+  const sev = (s.cve_severity || "").toLowerCase();
+  const b = el("span", "sv-cve sev-" + (sev || "unknown"), t("sv_cve", s.cve_total));
+  b.title = t("sv_cve_title");
+  return b;
 }
 
 function svcLabel(s) {
@@ -1257,6 +1269,10 @@ async function runAnalysis(url) {
     renderDetail();
     setupSitemap(data);
     renderServer(data);
+    // A fresh analysis always lands on its findings, not on whatever tab (e.g. the
+    // Server view) was open when it was launched — otherwise a re-scan looks like
+    // nothing happened.
+    showView("owasp");
     try { localStorage.setItem("prowl_last_result", JSON.stringify({ url, data })); } catch (e) {}
   } catch (err) {
     stopScanning();

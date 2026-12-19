@@ -636,10 +636,77 @@ _SENSITIVE_SERVICES = {
 }
 
 
+# nmap product names → NVD CPE (vendor, product), matched as a substring of the product.
+_SERVICE_CPE = [
+    ("openssh", ("openbsd", "openssh")),
+    ("jenkins", ("jenkins", "jenkins")),
+    ("apache tomcat", ("apache", "tomcat")),
+    ("apache httpd", ("apache", "http_server")),
+    ("nginx", ("nginx", "nginx")),
+    ("lighttpd", ("lighttpd", "lighttpd")),
+    ("microsoft iis", ("microsoft", "internet_information_services")),
+    ("mariadb", ("mariadb", "mariadb")),
+    ("mysql", ("oracle", "mysql")),
+    ("postgresql", ("postgresql", "postgresql")),
+    ("mongodb", ("mongodb", "mongodb")),
+    ("redis", ("redis", "redis")),
+    ("proftpd", ("proftpd", "proftpd")),
+    ("vsftpd", ("vsftpd", "vsftpd")),
+    ("pure-ftpd", ("pureftpd", "pure-ftpd")),
+    ("postfix", ("postfix", "postfix")),
+    ("exim", ("exim", "exim")),
+    ("dovecot", ("dovecot", "dovecot")),
+    ("openssl", ("openssl", "openssl")),
+    ("elasticsearch", ("elastic", "elasticsearch")),
+]
+
+
+def _service_cpe(product):
+    p = (product or "").lower()
+    for key, cpe in _SERVICE_CPE:
+        if key in p:
+            return cpe
+    return None
+
+
+def _service_cve_finding(service, product, version, host, port, findings):
+    """Look up known CVEs for a service's product+version against NVD and, if any
+    match, file an A06 finding automatically. Best-effort: failures are silent."""
+    cpe = _service_cpe(product)
+    m = re.match(r"[0-9][0-9.]*", version or "")
+    vnum = m.group(0) if m else ""
+    if not cpe or not vnum:
+        return None
+    try:
+        from runners import _cve_lookup
+        res = _cve_lookup(cpe[0], cpe[1], vnum, limit=5)
+    except Exception:
+        res = None
+    if not res or not res.get("total"):
+        return None
+    top = res.get("top") or []
+    worst = top[0].get("severity", "") if top else ""
+    listing = "\n".join(
+        f"{c.get('id')} ({c.get('severity','?')} {c.get('score','')}) {c.get('summary','')}"
+        for c in top)
+    findings.append(Finding(
+        type="service_cve", owasp="A06",
+        title=f"{service} {vnum}: {res['total']} known CVE(s)",
+        title_fr=f"{service} {vnum} : {res['total']} CVE connue(s)",
+        entry_point=f"{host}:{port}",
+        description=f"{product} {vnum} on port {port} has known vulnerabilities in NVD. Review the CVEs and patch or restrict access.",
+        description_fr=f"{product} {vnum} sur le port {port} a des vulnérabilités connues dans NVD. Examine les CVE et corrige ou restreins l'accès.",
+        evidence=listing,
+        attacks=_attacks_for("service_cve"),
+    ))
+    return {"total": res["total"], "severity": worst}
+
+
 def _nmap_services(host, mode, scheme, findings):
-    """Scan the host with nmap, classify each open service, and file a finding under
-    A05 for sensitive services that face the internet. Returns the enriched service
-    list for the Server view."""
+    """Scan the host with nmap, classify each open service, file a finding under A05
+    for sensitive services that face the internet, and automatically cross-reference
+    each identified version against NVD, filing matching CVEs under A06. Returns the
+    enriched service list for the Server view."""
     raw = nmap_scan(host, mode=mode) or []
     out = []
     for s in raw:
@@ -649,6 +716,12 @@ def _nmap_services(host, mode, scheme, findings):
         sens = _SENSITIVE_SERVICES.get(name)
         item = dict(s)
         item["web"] = is_web
+        # Automatic CVE cross-reference on the identified version.
+        cve = _service_cve_finding(s.get("service", "service"), s.get("product", ""),
+                                   s.get("version", ""), host, port, findings)
+        if cve:
+            item["cve_total"] = cve["total"]
+            item["cve_severity"] = cve["severity"]
         if is_web:
             # Derive the scheme from the service itself, not from the main target:
             # a service on another port (e.g. Jenkins on 50000) is often plain HTTP

@@ -245,11 +245,12 @@ user sees, then the real capability wired in behind each door.
    grouped for legibility: web services on other ports (each with an "Analyze" button that
    runs Phase 1 on that host:port, turning the service into a new web target), other exposed
    services (databases, SSH, FTP… each with a plain-language note on the risk), and the full
-   port/service/version list. Sensitive exposed services are also filed under A05 so they
-   appear with the web findings. Follow-up: cross-reference each service and version to its
-   known CVEs, and feed those CVEs to the Pounce brick exactly like the web CVEs from Nuclei,
-   so a vulnerable service maps straight to its Metasploit module as the loudest,
-   confirm-before-launch step.
+   port/service/version list. Sensitive exposed services are filed under A05, and every
+   identified version is automatically cross-referenced against NVD, with matching CVEs filed
+   under A06 (the same place as the web components) and surfaced as a CVE count on the service
+   in the Server view. Follow-up: feed those CVEs to the Pounce brick exactly like the web
+   CVEs from Nuclei, so a vulnerable service maps straight to its Metasploit module as the
+   loudest, confirm-before-launch step.
 11. **Session report (idea).** Turn a full session into one exportable report that pulls
    together everything the session now produces. Planned contents:
    - *Executive summary:* the target, the scope actually covered, and a count of confirmed
