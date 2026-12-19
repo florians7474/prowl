@@ -760,12 +760,16 @@ function verdictLabel(v) {
   return t("v_" + (v || "result"));
 }
 
-async function runTest(btn, main, ftype, a, url, probe) {
+async function runTest(btn, main, ftype, a, url, probe, extraProbe) {
   btn.disabled = true;
   btn.textContent = t("testing");
   btn.classList.add("testing");
   const old = main.querySelector(".test-result");
   if (old) old.remove();
+
+  // extraProbe lets a result's confirm button re-run the same step with added
+  // probe fields (e.g. Metasploit launch confirmation), without rebuilding state.
+  const sentProbe = extraProbe ? Object.assign({}, probe || {}, extraProbe) : (probe || null);
 
   let data;
   try {
@@ -776,7 +780,7 @@ async function runTest(btn, main, ftype, a, url, probe) {
         finding_type: ftype,
         attack_id: a.id,
         url,
-        probe: probe || null,
+        probe: sentProbe,
         level: parseInt((main.querySelector(".lvl-select") || {}).value || "2", 10),
         lang: LANG,
         auth: getAuth(),
@@ -791,10 +795,11 @@ async function runTest(btn, main, ftype, a, url, probe) {
     btn.classList.remove("testing");
   }
   TEST_RESULTS[url + "||" + a.id] = { attack: a, data };
-  main.appendChild(renderTestResult(data));
+  main.appendChild(renderTestResult(data, (confirmProbe) =>
+    runTest(btn, main, ftype, a, url, probe, confirmProbe)));
 }
 
-function renderTestResult(data) {
+function renderTestResult(data, onConfirm) {
   const box = el("div", "test-result " + (data.verdict || "error"));
 
   const head = el("div", "tr-head");
@@ -834,6 +839,19 @@ function renderTestResult(data) {
     det.appendChild(el("summary", null, t("block_log")));
     det.appendChild(el("pre", "tr-ev", data.evidence));
     box.appendChild(det);
+  }
+
+  // A confirm-before-launch action (e.g. running a Metasploit check): render an
+  // explicit button that re-runs the step with the extra probe the backend asked for.
+  if (data.confirm && typeof onConfirm === "function") {
+    const label = (LANG === "fr" && data.confirm.label_fr) ? data.confirm.label_fr : data.confirm.label_en;
+    const cbtn = el("button", "tr-confirm", label || "Confirm");
+    cbtn.type = "button";
+    cbtn.addEventListener("click", () => {
+      cbtn.disabled = true;
+      onConfirm(data.confirm.probe || {});
+    });
+    box.appendChild(cbtn);
   }
   return box;
 }

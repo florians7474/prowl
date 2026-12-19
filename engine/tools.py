@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -312,6 +313,66 @@ def katana_headless(url: str, depth=1, timeout=100, cookie=""):
 def _katana_endpoint(obj):
     req = obj.get("request") or {}
     return req.get("endpoint") or obj.get("endpoint") or obj.get("url")
+
+
+# ---- Metasploit (optional exploitation back-end) ----
+# Metasploit is heavy, so it is not in the base image. When msfconsole is present
+# the exploit step is live; when it is absent Prowl falls back to guided commands.
+
+def _msf_run_console(commands, timeout=120):
+    """Run a short, non-interactive msfconsole session (-q -x) and return its stdout,
+    or None. `commands` is a list of console commands; an `exit` is appended."""
+    if not which("msfconsole"):
+        return None
+    script = "; ".join(list(commands) + ["exit"])
+    code, out, _ = _run(["msfconsole", "-q", "-n", "-x", script], timeout=timeout)
+    return out or None
+
+
+_MSF_MODULE_RE = re.compile(r"\b((?:exploit|auxiliary)/[a-z0-9_]+/[a-z0-9_./-]+)", re.I)
+
+
+def msf_search(cve, timeout=90):
+    """Search Metasploit for exploit modules that reference a CVE. Returns a list of
+    module paths (most capable first as msf orders them), or None."""
+    if not which("msfconsole") or not cve:
+        return None
+    num = cve.upper().replace("CVE-", "")
+    out = _msf_run_console([f"search cve:{num} type:exploit"], timeout=timeout)
+    if not out:
+        return None
+    seen, mods = set(), []
+    for line in out.splitlines():
+        m = _MSF_MODULE_RE.search(line)
+        if m:
+            mod = m.group(1)
+            if mod not in seen:
+                seen.add(mod)
+                mods.append(mod)
+    return mods or None
+
+
+def msf_check(module, host, port, timeout=200):
+    """Run a module's `check` against a target: Metasploit verifies whether the host
+    is exploitable, without launching a payload. Returns {verdict, output} where
+    verdict is vulnerable / safe / unknown, or None if msfconsole is absent."""
+    if not which("msfconsole") or not module or not host:
+        return None
+    cmds = [f"use {module}", f"set RHOSTS {host}"]
+    if port:
+        cmds.append(f"set RPORT {port}")
+    cmds.append("check")
+    out = _msf_run_console(cmds, timeout=timeout) or ""
+    low = out.lower()
+    if "the target is vulnerable" in low or "appears to be vulnerable" in low or "is vulnerable" in low:
+        verdict = "vulnerable"
+    elif ("not vulnerable" in low or "not be exploited" in low or "target is safe" in low
+          or "not exploitable" in low):
+        verdict = "safe"
+    else:
+        verdict = "unknown"
+    return {"verdict": verdict, "output": out.strip()}
+
 
 
 # ---- feroxbuster (recursive content discovery) and arjun (hidden parameters) ----

@@ -443,6 +443,14 @@ body {
   user-select: all;
 }
 .tr-log { margin-top: 10px; }
+.tr-confirm {
+  margin-top: 12px;
+  font-family: var(--sans); font-size: 13px; font-weight: 600;
+  color: #fff; background: var(--noisy); border: none;
+  border-radius: 8px; padding: 9px 16px; cursor: pointer;
+}
+.tr-confirm:hover { filter: brightness(1.05); }
+.tr-confirm:disabled { opacity: .5; cursor: default; }
 .tr-log summary {
   cursor: pointer;
   font-size: 11.5px;

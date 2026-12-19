@@ -192,12 +192,19 @@ user sees, then the real capability wired in behind each door.
    and the engine's verdicts switch between English and French. English stays canonical;
    the French overlay lives in `web/i18n.js`, findings carry a French title/description,
    and `/api/test` takes a `lang` so runners answer in the chosen language.
-6. **v6 — the exploitation brick (Pounce) (idea).** The loudest, last step a checklist can
-   offer: take a confirmed finding and exploit it through Metasploit. Planned shape:
-   Metasploit bundled directly in the image (weight is a non-issue on a lab host), `msfrpcd`
-   run on localhost inside the container, and the engine acting as a local RPC client. A
-   small, versioned correlation index in the catalog maps a finding to its module, keyed
-   both by CVE (from Nuclei on the web layer and from the nmap service/version scan on the
+6. **v6 — the exploitation brick (Pounce) (in progress).** The loudest, last step a checklist
+   can offer: take a confirmed finding and exploit it through Metasploit. Implemented so far:
+   service CVE findings (A06) carry a two-step checklist — a safe **Confirm** step that runs
+   the matching nuclei template to verify the service really is affected, then an **Exploit
+   with Metasploit** step that is confirm-before-launch: the first click searches Metasploit
+   for modules matching the CVE and asks the user to confirm; only then does Prowl run the
+   module's own `check` against the target (verifying exploitability without opening a shell),
+   and it hands back the exact `run` command for the user to pop a session themselves.
+   Metasploit is optional and not in the base image (weight); when `msfconsole` is absent the
+   step explains how to enable it. Still to do: bundle or point at Metasploit, auto-launch a
+   full session (payload/LHOST handling) behind the same confirmation, and a small, versioned
+   correlation index in the catalog that maps a finding to its module, keyed both by CVE (from
+   Nuclei on the web layer and from the nmap service/version scan on the
    server layer) and by detected technology (for example a WordPress plugin version to its
    module). Every launch needs explicit confirmation and the
    step always carries the loudest noise indicator. Dormant unless an RPC password is set.
