@@ -2408,10 +2408,73 @@ def nuclei_replay_runner(url, probe=None):
     )
 
 
+# ---- service CVE confirmation (nuclei) ----
+
+def cve_confirm(url, probe=None):
+    """Confirm a service's known CVEs against the live service: run the nuclei
+    detection template for each CVE id and report whether the service is actually
+    affected (present) or only version-matched (inconclusive)."""
+    probe = probe or {}
+    lang = probe.get("_lang", "en")
+    if not which("nuclei"):
+        return _result("inconclusive", L(lang, "nuclei is not installed in this engine.",
+                                         "nuclei n'est pas installé dans ce moteur."))
+    target = probe.get("target") or url
+    cve_ids = [c for c in (probe.get("cve_ids") or []) if c][:15]
+    if not target or not cve_ids:
+        return _result("inconclusive", L(lang, "No CVE templates to check for this service.",
+                                         "Aucun template CVE à vérifier pour ce service."))
+
+    ids = ",".join(cve_ids)
+    repro = _repro(["nuclei", "-id", ids, "-u", target])
+    explain = L(lang,
+                "This runs nuclei's own detection template for each known CVE against the live "
+                "service, so a match means the service really is affected — not just that its "
+                "version appears in a vulnerability list.",
+                "Ceci lance le template de détection de nuclei pour chaque CVE connue contre le "
+                "service en direct : une correspondance signifie que le service est réellement "
+                "affecté, pas seulement que sa version figure dans une liste de vulnérabilités.")
+
+    matches = nuclei_replay(ids, target, cookie=_auth_cookie()) or []
+    if matches:
+        confirmed = sorted({m.get("template_id") for m in matches if m.get("template_id")})
+        sev = _NUCLEI_SEV.get(matches[0].get("severity", "high"), "High")
+        ev = [f"{m.get('template_id')} matched at {m.get('matched_at')}" for m in matches[:6]]
+        return _result(
+            "present",
+            L(lang,
+              f"Confirmed vulnerable: nuclei matched {', '.join(confirmed)} on the live service. "
+              "It is actually affected, not just version-matched.",
+              f"Vulnérabilité confirmée : nuclei a trouvé {', '.join(confirmed)} sur le service en direct. "
+              "Il est réellement affecté, pas seulement par correspondance de version."),
+            "\n".join(ev),
+            severity=sev,
+            impact=L(lang,
+                     "A detection template fired against the running service, so the weakness is "
+                     "present and likely exploitable — the next, louder step is Metasploit.",
+                     "Un template de détection a réagi sur le service en marche : la faille est "
+                     "présente et probablement exploitable — l'étape suivante, plus bruyante, est Metasploit."),
+            fix=L(lang,
+                  "Apply the vendor patch for the confirmed CVE(s), or take the service off the public network.",
+                  "Applique le correctif de l'éditeur pour la/les CVE confirmée(s), ou retire le service du réseau public."),
+            reproduce=repro, explain=explain)
+
+    return _result(
+        "inconclusive",
+        L(lang,
+          "nuclei has no detection template for these CVEs, or the service did not match. This stays "
+          "a version-based finding, not a confirmed one — treat it as a lead, not a proof.",
+          "nuclei n'a pas de template de détection pour ces CVE, ou le service n'a pas réagi. Ça reste "
+          "un finding basé sur la version, pas une confirmation — à prendre comme une piste, pas une preuve."),
+        f"Checked {ids} against {target} with no template match.",
+        reproduce=repro, explain=explain)
+
+
 # ---- dispatch ----
 
 RUNNERS = {
     ("query_param", "reflection_check"): reflection_check,
+    ("service_cve", "cve_confirm"): cve_confirm,
     ("query_param", "xss_param"): xss_param,
     ("query_param", "sqli_param"): sqli_param,
     ("admin_endpoint", "exposure_check"): exposure_check,
@@ -2475,7 +2538,7 @@ def runnable_now():
             ("login_form", "sqli_prove"),
         ]
     if which("nuclei"):
-        caps += [("nuclei", "nuclei_replay")]
+        caps += [("nuclei", "nuclei_replay"), ("service_cve", "cve_confirm")]
     return caps
 
 

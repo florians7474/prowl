@@ -669,7 +669,7 @@ def _service_cpe(product):
     return None
 
 
-def _service_cve_finding(service, product, version, host, port, findings):
+def _service_cve_finding(service, product, version, host, port, target, findings):
     """Look up known CVEs for a service's product+version against NVD and, if any
     match, file an A06 finding automatically. Best-effort: failures are silent."""
     cpe = _service_cpe(product)
@@ -697,6 +697,15 @@ def _service_cve_finding(service, product, version, host, port, findings):
         description=f"{product} {vnum} on port {port} has known vulnerabilities in NVD. Review the CVEs and patch or restrict access.",
         description_fr=f"{product} {vnum} sur le port {port} a des vulnérabilités connues dans NVD. Examine les CVE et corrige ou restreins l'accès.",
         evidence=listing,
+        probe={
+            "target": target,
+            "host": host,
+            "port": port,
+            "service": service,
+            "product": product,
+            "version": vnum,
+            "cve_ids": [c.get("id") for c in top if c.get("id")],
+        },
         attacks=_attacks_for("service_cve"),
     ))
     return {"total": res["total"], "severity": worst, "top": top}
@@ -716,13 +725,6 @@ def _nmap_services(host, mode, scheme, findings):
         sens = _SENSITIVE_SERVICES.get(name)
         item = dict(s)
         item["web"] = is_web
-        # Automatic CVE cross-reference on the identified version.
-        cve = _service_cve_finding(s.get("service", "service"), s.get("product", ""),
-                                   s.get("version", ""), host, port, findings)
-        if cve:
-            item["cve_total"] = cve["total"]
-            item["cve_severity"] = cve["severity"]
-            item["cves"] = cve["top"]
         if is_web:
             # Derive the scheme from the service itself, not from the main target:
             # a service on another port (e.g. Jenkins on 50000) is often plain HTTP
@@ -731,6 +733,16 @@ def _nmap_services(host, mode, scheme, findings):
                       or port in (443, 8443))
             sch = "https" if is_tls else "http"
             item["url"] = f"{sch}://{host}:{port}/"
+        # The target a confirm/exploit step will aim at: the URL for a web service,
+        # otherwise host:port for a network service.
+        cve_target = item.get("url") or f"{host}:{port}"
+        # Automatic CVE cross-reference on the identified version.
+        cve = _service_cve_finding(s.get("service", "service"), s.get("product", ""),
+                                   s.get("version", ""), host, port, cve_target, findings)
+        if cve:
+            item["cve_total"] = cve["total"]
+            item["cve_severity"] = cve["severity"]
+            item["cves"] = cve["top"]
         if sens and not is_web:
             item["sensitive"] = True
             item["note"], item["note_fr"] = sens

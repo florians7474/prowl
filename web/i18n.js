@@ -472,6 +472,8 @@ window.PROWL_I18N = {
       A10: { short: "Exceptions", name: "Mauvaise gestion des conditions exceptionnelles", summary: "Quand survient un imprévu, l'application réagit mal et peut divulguer des informations ou entrer dans un état vulnérable." },
     },
     attacks: {
+      cve_confirm: { name: "Confirmer la vulnérabilité", explanation: "Lancer le template de détection nuclei de chaque CVE connue contre le service en direct pour vérifier qu'il est réellement affecté, pas seulement par correspondance de version." },
+      cve_exploit: { name: "Exploiter avec Metasploit", explanation: "Associer une CVE confirmée à son module Metasploit et le lancer contre la cible autorisée, avec une confirmation explicite avant tout lancement." },
       username_enumeration: { name: "Énumération de noms d'utilisateur", explanation: "Soumettre une connexion avec un faux nom d'utilisateur, puis avec un nom vraisemblable, et comparer les réponses. Si le site répond différemment, il révèle quels comptes existent." },
       default_credentials: { name: "Identifiants par défaut", explanation: "Essayer une poignée de couples par défaut courants comme admin/admin. Ça fonctionne encore plus souvent qu'il ne le faudrait, donc ça vaut toujours le premier essai." },
       sqli_auth_bypass: { name: "Contournement par injection SQL", explanation: "Glisser une chaîne trafiquée dans le champ pour tromper la base de données et obtenir l'accès sans mot de passe valide. Quelques requêtes inhabituelles, moyennement visibles." },
