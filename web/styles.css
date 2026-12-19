@@ -815,6 +815,10 @@ body {
 /* Site map: a left-to-right org-chart — each parent sits centered, its children
    form a column to the right. Connectors are drawn as SVG curves (see app.js),
    one per parent→child link, so nothing dangles. */
+.sm-mode { display: flex; gap: 6px; margin-bottom: 10px; }
+.sm-mode-btn { font-family: var(--sans); font-size: 12.5px; font-weight: 600; color: var(--muted);
+  background: var(--panel); border: 0.5px solid var(--border); border-radius: 7px; padding: 5px 12px; cursor: pointer; }
+.sm-mode-btn.active { color: #fff; background: var(--accent); border-color: var(--accent); }
 .sm-frame { position: relative; margin-bottom: 14px; }
 .sitemap-tree { position: relative; overflow: hidden; height: 560px; cursor: grab;
   border: 0.5px solid var(--border); border-radius: 10px; background: var(--panel-2); }

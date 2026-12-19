@@ -222,6 +222,8 @@ let SITE_PAGE_FINDINGS = {};
 let SITE_SELECTED = null;
 let SM_CANVAS = null;
 let SM_ZOOM = 1, SM_TX = 20, SM_TY = 20, SM_FITTED = false;
+let SM_MODE = "surface";       // "surface" = only pages with a door to test; "all" = every page
+let SITE_PAGES_ALL = [];
 
 function pageKey(u) {
   try { const p = new URL(u); const path = p.pathname.replace(/\/+$/, ""); return p.origin + (path || "/"); }
@@ -252,7 +254,7 @@ function buildTree(keys) {
 
 function setupSitemap(data) {
   const vs = document.getElementById("view-switch");
-  const pages = (data.pages || []).map(pageKey).filter(Boolean);
+  SITE_PAGES_ALL = (data.pages || []).map(pageKey).filter(Boolean);
   SITE_PAGE_FINDINGS = {};
   for (const cid in grouped) {
     const e = grouped[cid];
@@ -263,15 +265,37 @@ function setupSitemap(data) {
       (SITE_PAGE_FINDINGS[k] = SITE_PAGE_FINDINGS[k] || []).push(f);
     }
   }
-  const keys = new Set(pages);
-  for (const k in SITE_PAGE_FINDINGS) keys.add(k);
-  if (!keys.size) { vs.classList.add("hidden"); return; }
+  if (!SITE_PAGES_ALL.length && !Object.keys(SITE_PAGE_FINDINGS).length) { vs.classList.add("hidden"); return; }
   vs.classList.remove("hidden");
-  SITE_TREE = buildTree([...keys]);
   SITE_SELECTED = null;
+  buildAndRenderSitemap();
+  renderSitemapDetail();
+}
+
+// Build the tree from the pages the current mode wants, then render it.
+// "surface" keeps only pages that carry a door to test (buildTree still adds the
+// structural parents needed to connect them); "all" keeps every discovered page.
+function buildAndRenderSitemap() {
+  let keys;
+  if (SM_MODE === "surface") {
+    keys = new Set(Object.keys(SITE_PAGE_FINDINGS));
+  } else {
+    keys = new Set(SITE_PAGES_ALL);
+    for (const k in SITE_PAGE_FINDINGS) keys.add(k);
+  }
+  SITE_TREE = buildTree([...keys]);
   SM_FITTED = false;
   renderSitemapTree();
-  renderSitemapDetail();
+}
+
+function setSitemapMode(mode) {
+  if (mode === SM_MODE) return;
+  SM_MODE = mode;
+  const bs = document.getElementById("sm-mode-surface"), ba = document.getElementById("sm-mode-all");
+  if (bs) bs.classList.toggle("active", mode === "surface");
+  if (ba) ba.classList.toggle("active", mode === "all");
+  buildAndRenderSitemap();
+  requestAnimationFrame(() => { drawSitemapConnectors(); smFit(); SM_FITTED = true; });
 }
 
 function renderSitemapTree() {
@@ -451,6 +475,10 @@ function showView(which) {
   const bs = document.getElementById("view-sitemap");
   if (bo) bo.addEventListener("click", () => showView("owasp"));
   if (bs) bs.addEventListener("click", () => showView("sitemap"));
+  const ms = document.getElementById("sm-mode-surface");
+  const ma = document.getElementById("sm-mode-all");
+  if (ms) ms.addEventListener("click", () => setSitemapMode("surface"));
+  if (ma) ma.addEventListener("click", () => setSitemapMode("all"));
 })();
 
 // A finding's title/description, in the current language when the backend
