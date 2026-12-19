@@ -134,6 +134,36 @@ body {
 .opt-head { display: flex; align-items: center; gap: 9px; }
 .opt-label { font-size: 13px; font-weight: 600; color: var(--text); }
 .opt-note { font-size: 12px; color: var(--muted); line-height: 1.5; }
+.opt-sub { display: inline-flex; align-items: center; gap: 8px; margin-top: 6px; }
+.opt-sub-lab { font-size: 12px; color: var(--muted); font-weight: 600; }
+#nmap-mode {
+  font-family: var(--sans); font-size: 12.5px; color: var(--text);
+  background: var(--panel); border: 1px solid var(--border-strong);
+  border-radius: 7px; padding: 4px 8px; cursor: pointer;
+}
+#nmap-mode:focus { outline: none; border-color: var(--accent); }
+
+/* Server view: the host's open ports and services (nmap). */
+.server-view { margin-top: 14px; }
+.sv-head { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+.sv-host { font-family: var(--mono, monospace); font-size: 15px; font-weight: 700; color: var(--text); }
+.sv-count { font-size: 12px; color: var(--muted); }
+.sv-empty { font-size: 13px; color: var(--muted); }
+.sv-section-title { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; color: var(--muted); margin: 18px 0 8px; }
+.sv-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; margin-bottom: 8px; background: var(--panel); }
+.sv-exposed { border-left: 3px solid var(--moderate); }
+.sv-info { display: flex; align-items: baseline; gap: 10px; flex: 1 1 260px; }
+.sv-port { font-family: var(--mono, monospace); font-size: 13px; font-weight: 700; color: var(--accent); }
+.sv-name { font-size: 13px; color: var(--text); }
+.sv-note { flex-basis: 100%; font-size: 12px; color: var(--muted); line-height: 1.5; }
+.sv-analyze { font-family: var(--sans); font-size: 12.5px; font-weight: 600; color: #fff; background: var(--accent); border: none; border-radius: 7px; padding: 6px 14px; cursor: pointer; white-space: nowrap; }
+.sv-analyze:hover { filter: brightness(1.05); }
+.sv-table { border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+.sv-trow { display: grid; grid-template-columns: 90px 140px 1fr; gap: 10px; padding: 8px 14px; font-size: 12.5px; }
+.sv-trow + .sv-trow { border-top: 1px solid var(--border); }
+.sv-tport { font-family: var(--mono, monospace); color: var(--accent); }
+.sv-tservice { color: var(--text); font-weight: 600; }
+.sv-tversion { color: var(--muted); }
 
 /* SQL-injection strength, shown inline on the test step it belongs to. */
 .step-level { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 10px; }

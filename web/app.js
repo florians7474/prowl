@@ -518,12 +518,15 @@ function renderSitemapDetail() {
 }
 
 function showView(which) {
-  const sitemap = which === "sitemap";
-  document.getElementById("owasp-view").classList.toggle("hidden", sitemap);
-  document.getElementById("sitemap-view").classList.toggle("hidden", !sitemap);
-  document.getElementById("view-owasp").classList.toggle("active", !sitemap);
-  document.getElementById("view-sitemap").classList.toggle("active", sitemap);
-  if (sitemap) requestAnimationFrame(() => {
+  const views = { owasp: "owasp-view", sitemap: "sitemap-view", server: "server-view" };
+  const tabs = { owasp: "view-owasp", sitemap: "view-sitemap", server: "view-server" };
+  for (const k in views) {
+    const v = document.getElementById(views[k]);
+    const t = document.getElementById(tabs[k]);
+    if (v) v.classList.toggle("hidden", k !== which);
+    if (t) t.classList.toggle("active", k === which);
+  }
+  if (which === "sitemap") requestAnimationFrame(() => {
     drawSitemapConnectors();
     if (!SM_FITTED) { smFit(); SM_FITTED = true; }
   });
@@ -531,13 +534,86 @@ function showView(which) {
 (function initViewSwitch() {
   const bo = document.getElementById("view-owasp");
   const bs = document.getElementById("view-sitemap");
+  const bv = document.getElementById("view-server");
   if (bo) bo.addEventListener("click", () => showView("owasp"));
   if (bs) bs.addEventListener("click", () => showView("sitemap"));
+  if (bv) bv.addEventListener("click", () => showView("server"));
   const ms = document.getElementById("sm-mode-surface");
   const ma = document.getElementById("sm-mode-all");
   if (ms) ms.addEventListener("click", () => setSitemapMode("surface"));
   if (ma) ma.addEventListener("click", () => setSitemapMode("all"));
 })();
+
+// ---- Server view: the host's open ports and services (nmap) ----
+function renderServer(data) {
+  const tab = document.getElementById("view-server");
+  const view = document.getElementById("server-view");
+  if (!tab || !view) return;
+  const srv = data && data.server;
+  if (!srv || !srv.scanned) { tab.classList.add("hidden"); view.innerHTML = ""; return; }
+  tab.classList.remove("hidden");
+  view.innerHTML = "";
+
+  const services = srv.services || [];
+  const web = services.filter((s) => s.web);
+  const sensitive = services.filter((s) => s.sensitive && !s.web);
+
+  const head = el("div", "sv-head");
+  head.appendChild(el("span", "sv-host", srv.host));
+  const loud = srv.mode === "rapide" ? "moderate" : "noisy";
+  head.appendChild(el("span", "noise " + loud, t("noise_" + loud)));
+  head.appendChild(el("span", "sv-count", t("sv_count", services.length)));
+  view.appendChild(head);
+
+  if (!services.length) { view.appendChild(el("p", "sv-empty", t("sv_empty"))); return; }
+
+  if (web.length) {
+    view.appendChild(el("div", "sv-section-title", t("sv_web")));
+    web.forEach((s) => {
+      const row = el("div", "sv-row sv-web");
+      const info = el("div", "sv-info");
+      info.appendChild(el("span", "sv-port", ":" + s.port));
+      info.appendChild(el("span", "sv-name", svcLabel(s)));
+      row.appendChild(info);
+      const btn = el("button", "sv-analyze", t("sv_analyze"));
+      btn.type = "button";
+      btn.addEventListener("click", () => { if (s.url) runAnalysis(s.url); });
+      row.appendChild(btn);
+      view.appendChild(row);
+    });
+  }
+
+  if (sensitive.length) {
+    view.appendChild(el("div", "sv-section-title", t("sv_exposed")));
+    sensitive.forEach((s) => {
+      const card = el("div", "sv-row sv-exposed");
+      const info = el("div", "sv-info");
+      info.appendChild(el("span", "sv-port", ":" + s.port));
+      info.appendChild(el("span", "sv-name", svcLabel(s)));
+      card.appendChild(info);
+      const note = (LANG === "fr" && s.note_fr) ? s.note_fr : s.note;
+      if (note) card.appendChild(el("div", "sv-note", note));
+      view.appendChild(card);
+    });
+  }
+
+  view.appendChild(el("div", "sv-section-title", t("sv_all")));
+  const table = el("div", "sv-table");
+  services.forEach((s) => {
+    const r = el("div", "sv-trow");
+    r.appendChild(el("span", "sv-tport", s.port + "/" + (s.proto || "tcp")));
+    r.appendChild(el("span", "sv-tservice", s.service || "?"));
+    r.appendChild(el("span", "sv-tversion", [s.product, s.version].filter(Boolean).join(" ")));
+    table.appendChild(r);
+  });
+  view.appendChild(table);
+}
+
+function svcLabel(s) {
+  const v = [s.product, s.version].filter(Boolean).join(" ");
+  const name = s.service && s.service !== "unknown" ? s.service : t("sv_unknown");
+  return v ? `${name} — ${v}` : name;
+}
 
 // A finding's title/description, in the current language when the backend
 // supplied a French variant (generated nuclei titles have none → English).
@@ -1130,6 +1206,8 @@ function readDiscovery() {
   document.querySelectorAll("[data-disc]").forEach((cb) => {
     disc[cb.getAttribute("data-disc")] = !!cb.checked;
   });
+  const nm = document.getElementById("nmap-mode");
+  disc.nmap_mode = nm ? nm.value : "rapide";
   try { localStorage.setItem("prowl_discovery", JSON.stringify(disc)); } catch (e) {}
   return disc;
 }
@@ -1143,6 +1221,8 @@ function restoreDiscovery() {
     const k = cb.getAttribute("data-disc");
     if (k in saved) cb.checked = !!saved[k];
   });
+  const nm = document.getElementById("nmap-mode");
+  if (nm && saved.nmap_mode) nm.value = saved.nmap_mode;
 }
 
 // One analysis run, with the discovery techniques the user ticked.
@@ -1176,6 +1256,7 @@ async function runAnalysis(url) {
     renderTiles();
     renderDetail();
     setupSitemap(data);
+    renderServer(data);
     try { localStorage.setItem("prowl_last_result", JSON.stringify({ url, data })); } catch (e) {}
   } catch (err) {
     stopScanning();
@@ -1203,6 +1284,7 @@ function restoreLastResult() {
   renderTiles();
   renderDetail();
   setupSitemap(data);
+  renderServer(data);
 }
 
 // Language: apply the stored choice to the static UI and wire the two buttons.

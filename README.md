@@ -112,7 +112,7 @@ The logic behind the order is the thing Prowl is really teaching: least risky to
 
 Prowl does not reinvent the hard parts. In the spirit of assembling proven open source building blocks, it orchestrates mature, well-known tools behind a single simple interface, and adds the one thing none of them have: guidance. Each building block below maps to a phase of Prowl's workflow.
 
-The autonomous image ships a core toolset preinstalled: **webanalyze, httpx, Katana, Nuclei, ffuf, subfinder, dnsx, sqlmap, feroxbuster and Arjun**, plus **Chromium** for Katana's JavaScript-rendering crawl. The heavier tools (OWASP ZAP, WPScan) are left out to keep the image lean and can be added when their specific coverage is wanted. Any tool that is present is used; anything absent falls back to the built-in baseline.
+The autonomous image ships a core toolset preinstalled: **webanalyze, httpx, Katana, Nuclei, ffuf, subfinder, dnsx, sqlmap, feroxbuster, Arjun and nmap**, plus **Chromium** for Katana's JavaScript-rendering crawl. The heavier tools (OWASP ZAP, WPScan) are left out to keep the image lean and can be added when their specific coverage is wanted. Any tool that is present is used; anything absent falls back to the built-in baseline.
 
 ### Request replay and interception (equivalent to Burp's Repeater and Proxy)
 

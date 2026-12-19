@@ -34,6 +34,7 @@ from tools import (
     feroxbuster_scan,
     arjun_scan,
     subfinder_run,
+    nmap_scan,
     available as tools_available,
 )
 
@@ -195,6 +196,8 @@ def analyze(target_url: str, auth=None, discovery=None) -> dict:
     do_params = disc.get("params", False)
     do_brute = disc.get("bruteforce", False)
     do_brute_ext = disc.get("bruteforce_ext", False)
+    do_nmap = disc.get("nmap", False)
+    nmap_mode = disc.get("nmap_mode", "rapide")
 
     sess = _session(auth)
     findings: list[Finding] = []
@@ -479,6 +482,18 @@ def analyze(target_url: str, auth=None, discovery=None) -> dict:
         if key not in _seen_pages:
             _seen_pages.add(key)
             site_pages.append(key)
+
+    # ---- Server-side surface (nmap): a peer of the web analysis ----
+    server = None
+    if do_nmap:
+        host = parsed.netloc.split(":")[0]
+        services = []
+        try:
+            services = _nmap_services(host, nmap_mode, parsed.scheme, findings)
+        except Exception:
+            services = []
+        server = {"host": host, "mode": nmap_mode, "scanned": True, "services": services or []}
+
     findings = _dedupe_findings(findings)
 
     # Which tools actually ran this analysis (binary present = it was invoked).
@@ -494,9 +509,12 @@ def analyze(target_url: str, auth=None, discovery=None) -> dict:
     # nuclei actively probes; without it the rest of Phase 1 stays near-silent.
     # The chosen discovery techniques raise the floor: brute force / parameter mining
     # are the loudest of all.
-    if ((do_brute or do_brute_ext) and avail.get("feroxbuster")) or (do_params and avail.get("arjun")):
+    nmap_on = do_nmap and avail.get("nmap")
+    if (((do_brute or do_brute_ext) and avail.get("feroxbuster")) or (do_params and avail.get("arjun"))
+            or (nmap_on and nmap_mode in ("standard", "complet"))):
         noisiest = "noisy"
-    elif (do_headless and avail.get("katana")) or (do_subdomains and avail.get("subfinder")) or avail.get("nuclei"):
+    elif ((do_headless and avail.get("katana")) or (do_subdomains and avail.get("subfinder"))
+            or nmap_on or avail.get("nuclei")):
         noisiest = "moderate"
     else:
         noisiest = "silent"
@@ -513,6 +531,7 @@ def analyze(target_url: str, auth=None, discovery=None) -> dict:
         "technologies": _dedupe_tech(technologies),
         "findings_by_category": grouped,
         "pages": site_pages,
+        "server": server,
         "stats": {
             "findings": len(findings),
             "pages_fetched": pages_fetched,
@@ -593,6 +612,62 @@ def _in_scope(url, base_domain):
     """True only for the target's own domain and its subdomains."""
     h = urlparse(url).netloc.split(":")[0].lower()
     return bool(h) and (h == base_domain or h.endswith("." + base_domain))
+
+
+_WEB_SERVICE_RE = re.compile(r"http|^ssl/http|https|http-proxy|http-alt|webcache", re.I)
+# Services that normally should not face the internet. note/note_fr explain why in plain words.
+_SENSITIVE_SERVICES = {
+    "ssh": ("Remote shell access", "Accès shell distant"),
+    "telnet": ("Unencrypted remote shell — obsolete and unsafe", "Shell distant non chiffré — obsolète et dangereux"),
+    "ftp": ("File transfer, often with weak or anonymous access", "Transfert de fichiers, souvent en accès faible ou anonyme"),
+    "mysql": ("Database — should not be reachable from outside", "Base de données — ne devrait pas être joignable de l'extérieur"),
+    "postgresql": ("Database — should not be reachable from outside", "Base de données — ne devrait pas être joignable de l'extérieur"),
+    "ms-sql-s": ("Database — should not be reachable from outside", "Base de données — ne devrait pas être joignable de l'extérieur"),
+    "mongodb": ("Database — should not be reachable from outside", "Base de données — ne devrait pas être joignable de l'extérieur"),
+    "redis": ("In-memory store, often unauthenticated", "Stockage en mémoire, souvent sans authentification"),
+    "elasticsearch": ("Search engine, often unauthenticated", "Moteur de recherche, souvent sans authentification"),
+    "memcached": ("Cache, often unauthenticated", "Cache, souvent sans authentification"),
+    "ms-wbt-server": ("Remote desktop (RDP)", "Bureau à distance (RDP)"),
+    "vnc": ("Remote desktop", "Bureau à distance"),
+    "microsoft-ds": ("Windows file sharing (SMB)", "Partage de fichiers Windows (SMB)"),
+    "netbios-ssn": ("Windows networking (NetBIOS)", "Réseau Windows (NetBIOS)"),
+    "ldap": ("Directory service", "Service d'annuaire"),
+    "smtp": ("Mail server", "Serveur de messagerie"),
+}
+
+
+def _nmap_services(host, mode, scheme, findings):
+    """Scan the host with nmap, classify each open service, and file a finding under
+    A05 for sensitive services that face the internet. Returns the enriched service
+    list for the Server view."""
+    raw = nmap_scan(host, mode=mode) or []
+    out = []
+    for s in raw:
+        name = (s.get("service") or "").lower()
+        port = s.get("port")
+        is_web = bool(_WEB_SERVICE_RE.search(name)) or port in (80, 443, 8080, 8443, 8000, 8888, 3000, 5000)
+        sens = _SENSITIVE_SERVICES.get(name)
+        item = dict(s)
+        item["web"] = is_web
+        if is_web:
+            sch = "https" if ("ssl" in name or "https" in name or port in (443, 8443)) else scheme
+            item["url"] = f"{sch}://{host}:{port}/"
+        if sens and not is_web:
+            item["sensitive"] = True
+            item["note"], item["note_fr"] = sens
+            ver = (" ".join(x for x in (s.get("product"), s.get("version")) if x)).strip()
+            findings.append(Finding(
+                type="exposed_service", owasp="A05",
+                title=f"{s.get('service','service')} exposed on port {port}",
+                title_fr=f"{s.get('service','service')} exposé sur le port {port}",
+                entry_point=f"{host}:{port}",
+                description=f"{sens[0]}. Reachable from the network; confirm it is meant to be public and properly secured.",
+                description_fr=f"{sens[1]}. Joignable depuis le réseau ; vérifie que c'est voulu et correctement sécurisé.",
+                evidence=ver,
+                attacks=_attacks_for("exposed_service"),
+            ))
+        out.append(item)
+    return out
 
 
 def _deep_discovery(final_url, cookie, known, base_domain, scheme,

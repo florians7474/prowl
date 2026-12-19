@@ -34,6 +34,7 @@ TOOL_BINARIES = {
     "wpscan": "WordPress scanning",
     "feroxbuster": "Recursive content discovery (hidden directories and files)",
     "arjun": "Hidden HTTP parameter discovery",
+    "nmap": "Server-side surface: open ports, services and versions",
 }
 
 
@@ -148,6 +149,58 @@ def subfinder_run(domain: str, timeout=120):
             seen.add(line)
             subs.append(line)
     return subs or None
+
+
+# ---- nmap (server-side surface: ports, services, versions) ----
+
+# Scan intensities, quiet to loud. Every mode is -Pn (the host is already known up)
+# and single-host only; the engine never points nmap at a range.
+_NMAP_MODES = {
+    "rapide":   ["-sV", "--top-ports", "1000"],
+    "standard": ["-sV", "-sC"],
+    "complet":  ["-sV", "-p-"],
+}
+_NMAP_TIMEOUT = {"rapide": 240, "standard": 360, "complet": 900}
+
+
+def nmap_scan(host: str, mode="rapide", timeout=None):
+    """Scan a single host's open ports and identify the service and version on each.
+    Returns a list of service dicts, or None. Bounded by an nmap host-timeout as well
+    as the outer process timeout, so even the full-range mode cannot run away."""
+    import xml.etree.ElementTree as ET
+
+    if not which("nmap") or not host:
+        return None
+    flags = _NMAP_MODES.get(mode, _NMAP_MODES["rapide"])
+    timeout = timeout or _NMAP_TIMEOUT.get(mode, 240)
+    host_to = max(60, timeout - 30)
+    cmd = ["nmap", "-Pn", "-T4", "--host-timeout", f"{host_to}s", *flags, "-oX", "-", host]
+    code, out, _ = _run(cmd, timeout=timeout)
+    if not out:
+        return None
+    try:
+        root = ET.fromstring(out)
+    except ET.ParseError:
+        return None
+
+    services = []
+    for port in root.findall(".//port"):
+        state = port.find("state")
+        if state is None or state.get("state") != "open":
+            continue
+        sv = port.find("service")
+        scripts = [{"id": s.get("id"), "output": (s.get("output") or "").strip()}
+                   for s in port.findall("script") if s.get("output")]
+        services.append({
+            "port": int(port.get("portid")),
+            "proto": port.get("protocol") or "tcp",
+            "service": (sv.get("name") if sv is not None else "") or "unknown",
+            "product": (sv.get("product") if sv is not None else "") or "",
+            "version": (sv.get("version") if sv is not None else "") or "",
+            "scripts": scripts,
+        })
+    services.sort(key=lambda s: s["port"])
+    return services or None
 
 
 def _katana_run(cmd, cookie, timeout):

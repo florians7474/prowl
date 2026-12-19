@@ -111,6 +111,7 @@ Two product rules are baked into this model:
 | Fuzzing, path & admin discovery, brute force | Intruder | feroxbuster (short + large lists, done), ffuf |
 | WordPress-specific checks | (plugin) | WPScan |
 | Recon / DNS / subdomains | (manual) | subfinder (done), dnsx |
+| Server-side surface (ports, services) | (out of web scope) | nmap -sV/-sC (done) |
 | Known-vuln cross-reference | (manual) | NVD CVE lookup by software version (done) |
 | Guided UI + orchestration | — | the part unique to Prowl |
 
@@ -234,16 +235,21 @@ user sees, then the real capability wired in behind each door.
    every page that carries a form, and likewise for parameters, admin pages and uploads, so
    the matching pages stand out without losing the context of the full site. Mostly a
    front-end view over data Phase 1 already collects.
-10. **Server-side surface with nmap (idea).** Widen the analysis beyond the web layer, the
-   way no Burp-style tool does today: run nmap against the single target host (never a
-   subnet) during Phase 1, with service and version detection and the default enumeration
-   scripts. Every service it finds becomes part of the same map, so a second site on port
-   8080, an admin interface, a database or a forgotten service all surface as new doors to
-   test alongside the web pages. This is analysis, not attack, and combining the web surface
-   and the server surface in one guided view is a core differentiator of Prowl. Each service
-   and version nmap identifies is cross-referenced to its known CVEs, and those CVEs feed the
-   Pounce brick exactly like the web CVEs from Nuclei, so a vulnerable service maps straight
-   to its Metasploit module as the loudest, confirm-before-launch step.
+10. **Server-side surface with nmap (implemented).** Widens the analysis beyond the web
+   layer, the way no Burp-style tool does today: an opt-in "Server services (nmap)" option
+   runs nmap against the single target host (never a subnet), with an intensity selector
+   from fast (common ports, version detection) through standard (+ default recon scripts) to
+   full (all 65,535 ports). It is bounded by an nmap host-timeout and single-host only, and
+   enabling it raises the analysis noise level, since port scanning is active and visible.
+   The results get their own **Server** view — a peer of the OWASP and site-map views —
+   grouped for legibility: web services on other ports (each with an "Analyze" button that
+   runs Phase 1 on that host:port, turning the service into a new web target), other exposed
+   services (databases, SSH, FTP… each with a plain-language note on the risk), and the full
+   port/service/version list. Sensitive exposed services are also filed under A05 so they
+   appear with the web findings. Follow-up: cross-reference each service and version to its
+   known CVEs, and feed those CVEs to the Pounce brick exactly like the web CVEs from Nuclei,
+   so a vulnerable service maps straight to its Metasploit module as the loudest,
+   confirm-before-launch step.
 11. **Session report (idea).** Turn a full session into one exportable report that pulls
    together everything the session now produces. Planned contents:
    - *Executive summary:* the target, the scope actually covered, and a count of confirmed

@@ -113,6 +113,25 @@
             <span class="opt-note" data-i18n="opt_bruteforce_ext_note">Same as above with a much larger wordlist (thousands of paths). Finds more, much slower and louder.</span>
           </span>
         </label>
+
+        <div class="opt">
+          <input id="opt-nmap" type="checkbox" data-disc="nmap" />
+          <span class="opt-text">
+            <label class="opt-head" for="opt-nmap">
+              <span class="opt-label" data-i18n="opt_nmap">Server services (nmap)</span>
+              <span class="noise moderate" data-i18n="noise_moderate">moderate</span>
+            </label>
+            <span class="opt-note" data-i18n="opt_nmap_note">Scans the host's open ports and what runs on them. Active probing — visible to the target.</span>
+            <span class="opt-sub">
+              <span class="opt-sub-lab" data-i18n="nmap_mode_label">Intensity</span>
+              <select id="nmap-mode" aria-label="nmap intensity">
+                <option value="rapide" data-i18n="nmap_rapide">Fast · common ports</option>
+                <option value="standard" data-i18n="nmap_standard">Standard · + recon scripts</option>
+                <option value="complet" data-i18n="nmap_complet">Full · all ports (slow)</option>
+              </select>
+            </span>
+          </span>
+        </div>
       </div>
     </details>
 
@@ -161,6 +180,7 @@
     <div id="view-switch" class="view-switch hidden">
       <button id="view-owasp" type="button" class="view-tab active" data-i18n="view_owasp">By OWASP category</button>
       <button id="view-sitemap" type="button" class="view-tab" data-i18n="view_sitemap">Site map</button>
+      <button id="view-server" type="button" class="view-tab hidden" data-i18n="view_server">Server</button>
     </div>
 
     <!-- The 10 OWASP tiles, on one line -->
@@ -189,6 +209,9 @@
       </div>
       <section id="sitemap-detail" class="detail hidden"></section>
     </div>
+
+    <!-- The server-side surface (nmap): open ports and services on the host -->
+    <div id="server-view" class="server-view hidden"></div>
 
     <p class="legend">
       <span data-i18n="legend">Analysis is near-silent: Prowl visits the target like an ordinary visitor and

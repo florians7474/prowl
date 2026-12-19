@@ -19,7 +19,7 @@ RUN mkdir -p /out && \
 FROM python:3.12-slim
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-      git ca-certificates curl unzip \
+      git ca-certificates curl unzip nmap \
     && rm -rf /var/lib/apt/lists/*
 
 # Chromium powers the optional JavaScript-rendering crawl (katana -headless), which
