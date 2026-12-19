@@ -120,8 +120,13 @@ def katana_crawl(url: str, depth=2, timeout=150, cookie=""):
     An optional session cookie lets the crawl follow pages behind a login."""
     if not which("katana"):
         return None
+    # -jc parses endpoints out of JavaScript files; -headless renders the page in a
+    # real browser so client-side routes (Vue/React/Angular) are caught, used only when
+    # a Chromium is present in the image.
     cmd = ["katana", "-u", url, "-jsonl", "-silent",
-           "-d", str(depth), "-c", "10", "-timeout", "10", "-rl", "120"]
+           "-d", str(depth), "-c", "10", "-timeout", "10", "-rl", "120", "-jc"]
+    if which("chromium") or which("chromium-browser") or which("google-chrome") or which("chrome"):
+        cmd += ["-headless", "-no-sandbox"]
     if cookie:
         cmd += ["-H", f"Cookie: {cookie}"]
         # Never crawl logout/sign-out links while authenticated: following one would

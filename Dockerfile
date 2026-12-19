@@ -22,6 +22,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       git ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
+# Chromium powers katana's headless crawl (client-side routes in JS apps). Best-effort:
+# if it is unavailable, katana falls back to the plain crawl and nothing breaks.
+RUN apt-get update \
+    && (apt-get install -y --no-install-recommends chromium || true) \
+    && rm -rf /var/lib/apt/lists/*
+
 # sqlmap (Python), exposed as a simple `sqlmap` command
 RUN git clone --depth 1 https://github.com/sqlmapproject/sqlmap.git /opt/sqlmap && \
     printf '#!/bin/sh\nexec python3 /opt/sqlmap/sqlmap.py "$@"\n' > /usr/local/bin/sqlmap && \
