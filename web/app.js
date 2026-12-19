@@ -577,10 +577,6 @@ function renderServer(data) {
       const cb = cveBadge(s);
       if (cb) info.appendChild(cb);
       row.appendChild(info);
-      const btn = el("button", "sv-analyze", t("sv_analyze"));
-      btn.type = "button";
-      btn.addEventListener("click", () => { if (s.url) runAnalysis(s.url); });
-      row.appendChild(btn);
       view.appendChild(row);
     });
   }
