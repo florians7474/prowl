@@ -959,9 +959,12 @@ def csrf_check(url, probe=None):
         try:
             rp = requests.post(act_url, data=body, timeout=15,
                                headers=_hdrs(cross), allow_redirects=True)
-            confirmed = rp.status_code < 400 and not _csrf_rejected(rp)
+            bounced = _redirected_away(rp, act_url)
+            confirmed = rp.status_code < 400 and not _csrf_rejected(rp) and not bounced
             detail += " Cross-origin replay -> HTTP %d%s." % (
-                rp.status_code, " (accepted)" if confirmed else " (rejected/blocked)")
+                rp.status_code,
+                " (accepted)" if confirmed else
+                (" (bounced to %s)" % urlparse(rp.url).path if bounced else " (rejected/blocked)"))
         except requests.RequestException:
             detail += " Cross-origin replay could not run."
         return _result("present",
@@ -986,7 +989,11 @@ def csrf_check(url, probe=None):
                     "Un jeton anti-CSRF est présent mais le rejeu de vérification n'a pas pu s'exécuter."),
             "Token field: " + real_token["name"])
 
-    if not _csrf_rejected(rn) and rn.status_code < 400:
+    # A missing token that still goes through is a real failure; one that gets a
+    # rejecting status, a token error, or is bounced to another page (the common
+    # pattern — the app redirects to its home instead of returning 403) is enforced.
+    bounced = _redirected_away(rn, act_url)
+    if not _csrf_rejected(rn) and not bounced and rn.status_code < 400:
         return _result("present",
             L(lang,
               "The form carries an anti-CSRF token (" + real_token["name"] + "), but submitting without it was still accepted — the token is not enforced server-side.",
@@ -994,11 +1001,12 @@ def csrf_check(url, probe=None):
             ("Submit without token -> HTTP %d (accepted)." % rn.status_code) + chain,
             **dict(G(lang, "csrf"), severity="High"))
 
+    how = ("bounced to %s" % urlparse(rn.url).path) if bounced else ("HTTP %d" % rn.status_code)
     return _result("not_present",
         L(lang,
           "The form carries an anti-CSRF token (" + real_token["name"] + ") and a submission without it was rejected, so CSRF protection looks enforced here.",
           "Le formulaire porte un jeton anti-CSRF (" + real_token["name"] + ") et une soumission sans lui a été rejetée : la protection CSRF semble bien appliquée ici."),
-        ("Submit without token -> HTTP %d (rejected/blocked)." % rn.status_code) + chain)
+        ("Submit without token -> %s (rejected/blocked)." % how) + chain)
 
 
 # ---- file upload: does the server accept and run a dangerous file? ----
