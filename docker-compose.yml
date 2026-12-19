@@ -9,14 +9,6 @@ services:
       # Live capture proxy: point a browser's HTTP proxy at this port.
       - "8888:8888"
     restart: unless-stopped
-    environment:
-      # Exploitation brick (Pounce). Metasploit is installed inside this image and
-      # msfrpcd runs in this same container, bound to localhost. Set MSF_RPC_PASS to
-      # turn the brick on; leave it empty and the loud exploitation step is simply
-      # not offered, so the default install behaves exactly as before.
-      - MSF_RPC_HOST=127.0.0.1
-      - MSF_RPC_PORT=55553
-      - MSF_RPC_PASS=${MSF_RPC_PASS:-}
     # nuclei templates and any state persist here across restarts.
     volumes:
       - prowl-data:/root/.config

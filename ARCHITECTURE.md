@@ -188,10 +188,8 @@ user sees, then the real capability wired in behind each door.
    and the engine's verdicts switch between English and French. English stays canonical;
    the French overlay lives in `web/i18n.js`, findings carry a French title/description,
    and `/api/test` takes a `lang` so runners answer in the chosen language.
-6. **v6 — the exploitation brick (Pounce) (brick bundled; wiring in progress).** The loudest,
-   last step a checklist can offer: take a confirmed finding and exploit it through Metasploit.
-   Metasploit, Nikto, amass and Hydra are now bundled in the image; the RPC wiring and the
-   finding-to-module correlation index are the remaining work. Planned shape:
+6. **v6 — the exploitation brick (Pounce) (idea).** The loudest, last step a checklist can
+   offer: take a confirmed finding and exploit it through Metasploit. Planned shape:
    Metasploit bundled directly in the image (weight is a non-issue on a lab host), `msfrpcd`
    run on localhost inside the container, and the engine acting as a local RPC client. A
    small, versioned correlation index in the catalog maps a finding to its module, keyed
