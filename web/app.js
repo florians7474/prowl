@@ -1107,6 +1107,23 @@ async function showCapFlow(id) {
     });
     head.appendChild(toRep);
   }
+  // Chaining: if this captured request carries a session cookie, let it become the
+  // authenticated session in one click, so the user never copies it by hand.
+  const cookieLine = (f.req_headers || "").match(/cookie:\s*([^\r\n]+)/i);
+  if (cookieLine) {
+    const useBtn = el("button", "cap-use-session", t("cap_use_session")); useBtn.type = "button";
+    useBtn.addEventListener("click", () => {
+      const cookie = cookieLine[1].trim();
+      saveAuthCookie(cookie);
+      const input = document.getElementById("auth-cookie");
+      if (input) input.value = cookie;
+      if (window.__refreshAuthState) window.__refreshAuthState();
+      useBtn.textContent = t("cap_use_session_done");
+      useBtn.classList.add("done");
+      useBtn.disabled = true;
+    });
+    head.appendChild(useBtn);
+  }
   d.appendChild(head);
   if (f.state === "tunnel") {
     d.appendChild(el("p", "cap-help", t("cap_tunnel_note")));
