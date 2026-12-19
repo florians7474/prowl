@@ -690,7 +690,14 @@ def idor_check(url, probe=None):
         except requests.RequestException:
             return None
 
-    hits, detail = [], []
+    def fetch_anon(q):
+        test_url = urlunparse(p._replace(query=urlencode(q, doseq=True)))
+        try:
+            return requests.get(test_url, timeout=15, headers={"User-Agent": UA}, allow_redirects=True)
+        except requests.RequestException:
+            return None
+
+    hits, detail, sample = [], [], None
     for name, val in numeric.items():
         n = int(val)
         base_r = fetch({k: v[:] for k, v in params.items()})
@@ -711,12 +718,51 @@ def idor_check(url, probe=None):
             if (r.status_code < 400 and not DENY_RE.search(r.text) and len(r.text) > 50
                     and abs(len(r.text) - base_len) > max(40, base_len * 0.1)):
                 reached.append(str(cand))
+                if sample is None:
+                    sample = (name, cand, len(r.text))
         if reached:
             hits.append(name)
             detail.append(f"{name}: reached other records at {', '.join(reached)} (baseline {val})")
 
     if hits:
         h = ", ".join(hits)
+        # Chain: if we have a session, prove whether this is a real cross-account
+        # authorization flaw (your session reaches a record an anonymous visitor
+        # cannot) or just public data (anyone reaches it, logged in or not).
+        if _auth_cookie() and sample is not None:
+            sname, scand, slen = sample
+            q = {k: v[:] for k, v in params.items()}
+            q[sname] = [str(scand)]
+            anon = fetch_anon(q)
+            anon_blocked = (anon is None or anon.status_code >= 400
+                            or DENY_RE.search(anon.text)
+                            or abs(len(anon.text) - slen) > max(40, slen * 0.2))
+            if anon_blocked:
+                return _result(
+                    "present",
+                    L(lang,
+                      "Under your session, changing " + sname + " to " + str(scand) + " returned another user's "
+                      "record — and without your cookie that same record is denied. So the data is protected from "
+                      "anonymous visitors but not from a logged-in user tampering with the id: a confirmed "
+                      "cross-account authorization flaw (IDOR).",
+                      "Sous votre session, changer " + sname + " en " + str(scand) + " a renvoyé l'enregistrement d'un "
+                      "autre utilisateur — et sans votre cookie ce même enregistrement est refusé. La donnée est donc "
+                      "protégée des visiteurs anonymes mais pas d'un utilisateur connecté qui manipule l'identifiant : "
+                      "un contrôle d'accès cross-compte défaillant confirmé (IDOR)."),
+                    "\n".join(detail) + "\nChained: id %s=%s reachable with your session, denied anonymously." % (sname, scand),
+                    **dict(G(lang, "idor"), severity="High"))
+            else:
+                return _result(
+                    "present",
+                    L(lang,
+                      "Changing " + h + " returned other records, but they are reachable without any session too, so "
+                      "this is exposed public data rather than a cross-account authorization flaw. Still worth fixing "
+                      "if these records are meant to be private.",
+                      "Changer " + h + " a renvoyé d'autres enregistrements, mais ils sont aussi accessibles sans aucune "
+                      "session : c'est de la donnée publique exposée plutôt qu'un contrôle d'accès cross-compte. À "
+                      "corriger quand même si ces enregistrements sont censés être privés."),
+                    "\n".join(detail) + "\nChained: same id also reachable anonymously (public data).",
+                    **dict(G(lang, "idor"), severity="Low"))
         return _result(
             "present",
             L(lang,
