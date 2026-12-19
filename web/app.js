@@ -224,6 +224,14 @@ let SM_CANVAS = null;
 let SM_ZOOM = 1, SM_TX = 20, SM_TY = 20, SM_FITTED = false;
 let SM_MODE = "surface";       // "surface" = only pages with a door to test; "all" = every page
 let SITE_PAGES_ALL = [];
+let SITE_PAGE_FACETS = {};     // pageKey -> Set of facet keys present on that page
+let SM_FACET = null;           // the facet currently lit up, or null
+const FACET_DEFS = [
+  { key: "form", types: ["form", "login_form"] },
+  { key: "param", types: ["query_param"] },
+  { key: "admin", types: ["admin_endpoint"] },
+  { key: "upload", types: ["file_upload"] },
+];
 
 function pageKey(u) {
   try { const p = new URL(u); const path = p.pathname.replace(/\/+$/, ""); return p.origin + (path || "/"); }
@@ -265,11 +273,59 @@ function setupSitemap(data) {
       (SITE_PAGE_FINDINGS[k] = SITE_PAGE_FINDINGS[k] || []).push(f);
     }
   }
+  // Which facets (form, parameter, admin, upload) each page carries.
+  SITE_PAGE_FACETS = {};
+  for (const k in SITE_PAGE_FINDINGS) {
+    const set = new Set();
+    for (const f of SITE_PAGE_FINDINGS[k]) {
+      for (const def of FACET_DEFS) if (def.types.includes(f.type)) set.add(def.key);
+    }
+    if (set.size) SITE_PAGE_FACETS[k] = set;
+  }
   if (!SITE_PAGES_ALL.length && !Object.keys(SITE_PAGE_FINDINGS).length) { vs.classList.add("hidden"); return; }
   vs.classList.remove("hidden");
   SITE_SELECTED = null;
+  SM_FACET = null;
+  renderFacetButtons();
   buildAndRenderSitemap();
   renderSitemapDetail();
+}
+
+// Build one facet button per facet that actually exists on this site. Clicking a
+// facet lights up the pages that carry it; the rest dim but stay visible.
+function renderFacetButtons() {
+  const host = document.getElementById("sm-facets");
+  if (!host) return;
+  host.innerHTML = "";
+  const avail = new Set();
+  for (const k in SITE_PAGE_FACETS) SITE_PAGE_FACETS[k].forEach((x) => avail.add(x));
+  for (const def of FACET_DEFS) {
+    if (!avail.has(def.key)) continue;
+    const b = el("button", "sm-facet-btn", t("facet_" + def.key));
+    b.type = "button";
+    b.dataset.facet = def.key;
+    b.addEventListener("click", () => toggleFacet(def.key));
+    host.appendChild(b);
+  }
+  host.hidden = !host.children.length;
+}
+
+function toggleFacet(key) {
+  SM_FACET = SM_FACET === key ? null : key;
+  document.querySelectorAll("#sm-facets .sm-facet-btn").forEach((b) =>
+    b.classList.toggle("active", b.dataset.facet === SM_FACET));
+  applyFacetHighlight();
+}
+
+function applyFacetHighlight() {
+  if (!SM_CANVAS) return;
+  SM_CANVAS.classList.toggle("facet-active", !!SM_FACET);
+  SM_CANVAS.querySelectorAll(".sm-box.facet-hit").forEach((b) => b.classList.remove("facet-hit"));
+  if (!SM_FACET) return;
+  SM_CANVAS.querySelectorAll(".sm-box[data-page]").forEach((box) => {
+    const set = SITE_PAGE_FACETS[box.dataset.page];
+    if (set && set.has(SM_FACET)) box.classList.add("facet-hit");
+  });
 }
 
 // Build the tree from the pages the current mode wants, then render it.
@@ -306,6 +362,7 @@ function renderSitemapTree() {
   SM_CANVAS.appendChild(sitemapNode(SITE_TREE, SITE_TREE.label || "/"));
   host.appendChild(SM_CANVAS);
   smApplyTransform();
+  applyFacetHighlight();
   requestAnimationFrame(drawSitemapConnectors);
 }
 
@@ -427,6 +484,7 @@ function sitemapNode(node, label) {
 
   if (node.page) {
     box.classList.add("is-page");
+    box.dataset.page = node.page;
     const n = (SITE_PAGE_FINDINGS[node.page] || []).length;
     if (n) box.appendChild(el("span", "sm-count", String(n)));
     if (SITE_SELECTED === node.page) box.classList.add("active");
