@@ -407,6 +407,13 @@ def analyze(target_url: str, auth=None) -> dict:
         # Never fetch a logout link with the session cookie: it would end the
         # session mid-analysis and make every later authenticated test bounce to login.
         endpoints = [u for u in endpoints if not _LOGOUT_RE.search(u)]
+    # Widen the surface with passive sources (sitemap, robots, Wayback Machine),
+    # merged into the same pool so they feed findings and the site map.
+    try:
+        passive = [u for u in _passive_urls(sess, final_url, base_domain) if not _LOGOUT_RE.search(u)]
+    except Exception:
+        passive = []
+    endpoints = list(dict.fromkeys(list(endpoints or []) + passive)) or None
     if endpoints:
         pages_fetched += len(endpoints)
         _add_katana_findings(findings, endpoints, base_domain)
@@ -536,6 +543,61 @@ def _in_scope(url, base_domain):
     """True only for the target's own domain and its subdomains."""
     h = urlparse(url).netloc.split(":")[0].lower()
     return bool(h) and (h == base_domain or h.endswith("." + base_domain))
+
+
+def _passive_urls(sess, final_url, base_domain, limit=400):
+    """Widen page discovery without hammering the target: read sitemap.xml and any
+    Sitemap: entries in robots.txt, and pull historically known URLs from the Wayback
+    Machine (which queries the archive, not the target). Returns in-scope URLs."""
+    found = set()
+    parsed = urlparse(final_url)
+    origin = parsed.scheme + "://" + parsed.netloc
+
+    # Sitemaps (the one at the root, plus any declared in robots.txt), following a
+    # sitemap index one level down.
+    sitemaps = [origin + "/sitemap.xml"]
+    _r, rbody = _get(sess, origin + "/robots.txt")
+    if isinstance(rbody, str):
+        for line in rbody.splitlines():
+            if line.lower().startswith("sitemap:"):
+                sm = line.split(":", 1)[1].strip()
+                if sm:
+                    sitemaps.append(sm)
+    seen, queue = set(), list(dict.fromkeys(sitemaps))
+    while queue and len(seen) < 12:
+        sm = queue.pop(0)
+        if sm in seen:
+            continue
+        seen.add(sm)
+        _r, body = _get(sess, sm)
+        if not isinstance(body, str):
+            continue
+        locs = re.findall(r"<loc>\s*([^<\s]+)\s*</loc>", body, re.I)
+        if "<sitemapindex" in body.lower():
+            for u in locs:
+                if u not in seen:
+                    queue.append(u)
+        else:
+            for u in locs:
+                if _in_scope(u, base_domain):
+                    found.add(u.split("#", 1)[0])
+
+    # Wayback Machine: URLs the archive has ever seen for this domain. Passive — it
+    # hits the archive, not the target. (Empty for a bare IP, which is fine.)
+    try:
+        cdx = ("http://web.archive.org/cdx/search/cdx?url=" + base_domain +
+               "*&output=text&fl=original&collapse=urlkey&limit=" + str(limit) +
+               "&filter=statuscode:200")
+        wr = sess.get(cdx, timeout=20)
+        if wr.status_code < 400:
+            for line in wr.text.splitlines():
+                u = line.strip()
+                if u and _in_scope(u, base_domain):
+                    found.add(u.split("#", 1)[0])
+    except requests.RequestException:
+        pass
+
+    return list(found)[:limit]
 
 
 STATIC_EXT = re.compile(
