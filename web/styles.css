@@ -813,22 +813,16 @@ body {
 .view-tab.active { color: #fff; background: var(--accent); border-color: var(--accent); }
 
 /* Site map: a left-to-right org-chart — each parent sits centered, its children
-   form a column to the right, joined by elbow connectors. */
-.sitemap-tree { margin-bottom: 14px; overflow-x: auto; padding: 8px 2px; }
+   form a column to the right. Connectors are drawn as SVG curves (see app.js),
+   one per parent→child link, so nothing dangles. */
+.sitemap-tree { position: relative; margin-bottom: 14px; overflow-x: auto; padding: 8px 2px; }
+.sm-links { position: absolute; top: 0; left: 0; z-index: 0; pointer-events: none; }
+.sm-links path { fill: none; stroke: var(--border-strong); stroke-width: 1; }
 .sm-node { display: flex; align-items: center; }
-.sm-kids { display: flex; flex-direction: column; margin-left: 34px; padding-left: 18px;
-  border-left: 1px solid var(--border-strong); }
+.sm-kids { display: flex; flex-direction: column; margin-left: 44px; }
 .sm-node.collapsed > .sm-kids { display: none; }
-/* line from a parent box out to its children's vertical bus */
-.sm-node:has(> .sm-kids:not([hidden])) > .sm-box::after { content: ""; position: absolute;
-  left: 100%; top: 50%; width: 34px; border-top: 1px solid var(--border-strong); }
-.sm-node.collapsed > .sm-box::after { display: none; }
-/* elbow from the bus into each child box */
-.sm-kids > .sm-node { position: relative; }
-.sm-kids > .sm-node::before { content: ""; position: absolute; left: -18px; top: 50%;
-  width: 18px; border-top: 1px solid var(--border-strong); }
 
-.sm-box { position: relative; display: inline-flex; align-items: center; gap: 8px;
+.sm-box { position: relative; z-index: 1; display: inline-flex; align-items: center; gap: 8px;
   padding: 6px 11px; margin: 4px 0; border: 0.5px solid var(--border); border-radius: 8px;
   background: var(--panel); font-family: var(--mono); font-size: 12.5px; color: var(--text);
   white-space: nowrap; }

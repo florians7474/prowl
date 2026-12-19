@@ -276,7 +276,43 @@ function renderSitemapTree() {
   if (!host || !SITE_TREE) return;
   host.innerHTML = "";
   host.appendChild(sitemapNode(SITE_TREE, SITE_TREE.label || "/"));
+  requestAnimationFrame(drawSitemapConnectors);
 }
+
+// Draw one smooth curve per parent→child link, measured from the real box
+// positions, so connectors never dangle past a box the way CSS borders did.
+function drawSitemapConnectors() {
+  const host = document.getElementById("sitemap-tree");
+  const view = document.getElementById("sitemap-view");
+  if (!host || !host.firstElementChild || (view && view.classList.contains("hidden"))) return;
+  const NS = "http://www.w3.org/2000/svg";
+  let svg = host.querySelector("svg.sm-links");
+  if (!svg) { svg = document.createElementNS(NS, "svg"); svg.setAttribute("class", "sm-links"); host.insertBefore(svg, host.firstChild); }
+  const W = host.scrollWidth, H = host.scrollHeight;
+  svg.setAttribute("width", W); svg.setAttribute("height", H); svg.setAttribute("viewBox", "0 0 " + W + " " + H);
+  const hr = host.getBoundingClientRect();
+  const sx = host.scrollLeft, sy = host.scrollTop;
+  let d = "";
+  host.querySelectorAll(".sm-node").forEach((node) => {
+    if (node.classList.contains("collapsed")) return;
+    const kidsWrap = node.querySelector(":scope > .sm-kids");
+    const pbox = node.querySelector(":scope > .sm-box");
+    if (!kidsWrap || !pbox) return;
+    const pr = pbox.getBoundingClientRect();
+    const px = pr.right - hr.left + sx, py = pr.top + pr.height / 2 - hr.top + sy;
+    kidsWrap.querySelectorAll(":scope > .sm-node > .sm-box").forEach((cbox) => {
+      const cr = cbox.getBoundingClientRect();
+      const cx = cr.left - hr.left + sx, cy = cr.top + cr.height / 2 - hr.top + sy;
+      const dx = Math.max(14, (cx - px) / 2);
+      d += "M" + px + "," + py + " C" + (px + dx) + "," + py + " " + (cx - dx) + "," + cy + " " + cx + "," + cy + " ";
+    });
+  });
+  while (svg.firstChild) svg.removeChild(svg.firstChild);
+  const path = document.createElementNS(NS, "path");
+  path.setAttribute("d", d);
+  svg.appendChild(path);
+}
+window.addEventListener("resize", () => requestAnimationFrame(drawSitemapConnectors));
 
 function sitemapNode(node, label) {
   const wrap = el("div", "sm-node");
@@ -289,6 +325,7 @@ function sitemapNode(node, label) {
       e.stopPropagation();
       const c = wrap.classList.toggle("collapsed");
       tg.textContent = c ? "▸" : "▾";
+      requestAnimationFrame(drawSitemapConnectors);
     });
   }
   box.appendChild(tg);
@@ -329,6 +366,7 @@ function showView(which) {
   document.getElementById("sitemap-view").classList.toggle("hidden", !sitemap);
   document.getElementById("view-owasp").classList.toggle("active", !sitemap);
   document.getElementById("view-sitemap").classList.toggle("active", sitemap);
+  if (sitemap) requestAnimationFrame(drawSitemapConnectors);
 }
 (function initViewSwitch() {
   const bo = document.getElementById("view-owasp");
