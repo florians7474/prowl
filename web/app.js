@@ -569,32 +569,12 @@ function renderServer(data) {
 
   if (web.length) {
     view.appendChild(el("div", "sv-section-title", t("sv_web")));
-    web.forEach((s) => {
-      const row = el("div", "sv-row sv-web");
-      const info = el("div", "sv-info");
-      info.appendChild(el("span", "sv-port", ":" + s.port));
-      info.appendChild(el("span", "sv-name", svcLabel(s)));
-      const cb = cveBadge(s);
-      if (cb) info.appendChild(cb);
-      row.appendChild(info);
-      view.appendChild(row);
-    });
+    web.forEach((s) => view.appendChild(serviceItem(s, "sv-web")));
   }
 
   if (sensitive.length) {
     view.appendChild(el("div", "sv-section-title", t("sv_exposed")));
-    sensitive.forEach((s) => {
-      const card = el("div", "sv-row sv-exposed");
-      const info = el("div", "sv-info");
-      info.appendChild(el("span", "sv-port", ":" + s.port));
-      info.appendChild(el("span", "sv-name", svcLabel(s)));
-      const cb = cveBadge(s);
-      if (cb) info.appendChild(cb);
-      card.appendChild(info);
-      const note = (LANG === "fr" && s.note_fr) ? s.note_fr : s.note;
-      if (note) card.appendChild(el("div", "sv-note", note));
-      view.appendChild(card);
-    });
+    sensitive.forEach((s) => view.appendChild(serviceItem(s, "sv-exposed")));
   }
 
   view.appendChild(el("div", "sv-section-title", t("sv_all")));
@@ -607,6 +587,62 @@ function renderServer(data) {
     table.appendChild(r);
   });
   view.appendChild(table);
+}
+
+// One service row, expandable to its CVE list when CVEs were found.
+function serviceItem(s, kind) {
+  const wrap = el("div", "sv-item");
+  const row = el("div", "sv-row " + kind);
+  const info = el("div", "sv-info");
+  info.appendChild(el("span", "sv-port", ":" + s.port));
+  info.appendChild(el("span", "sv-name", svcLabel(s)));
+  const cb = cveBadge(s);
+  if (cb) info.appendChild(cb);
+  row.appendChild(info);
+  const note = (LANG === "fr" && s.note_fr) ? s.note_fr : s.note;
+  if (note) row.appendChild(el("div", "sv-note", note));
+  wrap.appendChild(row);
+
+  if (s.cves && s.cves.length) {
+    const chev = el("span", "sv-chev", "▸");
+    info.appendChild(chev);
+    row.classList.add("sv-clickable");
+    const list = buildCveList(s.cves, s.cve_total);
+    list.classList.add("hidden");
+    wrap.appendChild(list);
+    row.addEventListener("click", () => {
+      const nowHidden = list.classList.toggle("hidden");
+      row.classList.toggle("sv-open", !nowHidden);
+    });
+  }
+  return wrap;
+}
+
+function buildCveList(cves, total) {
+  const box = el("div", "sv-cve-list");
+  cves.forEach((c) => {
+    const item = el("div", "sv-cve-item");
+    const head = el("div", "sv-cve-head");
+    const a = document.createElement("a");
+    a.className = "sv-cve-id";
+    a.href = "https://nvd.nist.gov/vuln/detail/" + encodeURIComponent(c.id || "");
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+    a.textContent = c.id || "CVE";
+    head.appendChild(a);
+    const sev = (c.severity || "").toLowerCase();
+    if (c.severity) {
+      const label = c.severity + (c.score ? " · " + c.score : "");
+      head.appendChild(el("span", "sv-cve-sev sev-" + (sev || "unknown"), label));
+    }
+    item.appendChild(head);
+    if (c.summary) item.appendChild(el("div", "sv-cve-desc", c.summary));
+    box.appendChild(item);
+  });
+  if (total && total > cves.length) {
+    box.appendChild(el("div", "sv-cve-more", t("sv_cve_more", total - cves.length)));
+  }
+  return box;
 }
 
 function cveBadge(s) {

@@ -699,7 +699,7 @@ def _service_cve_finding(service, product, version, host, port, findings):
         evidence=listing,
         attacks=_attacks_for("service_cve"),
     ))
-    return {"total": res["total"], "severity": worst}
+    return {"total": res["total"], "severity": worst, "top": top}
 
 
 def _nmap_services(host, mode, scheme, findings):
@@ -722,6 +722,7 @@ def _nmap_services(host, mode, scheme, findings):
         if cve:
             item["cve_total"] = cve["total"]
             item["cve_severity"] = cve["severity"]
+            item["cves"] = cve["top"]
         if is_web:
             # Derive the scheme from the service itself, not from the main target:
             # a service on another port (e.g. Jenkins on 50000) is often plain HTTP

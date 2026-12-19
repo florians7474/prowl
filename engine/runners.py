@@ -1328,7 +1328,7 @@ def _cve_lookup(vendor, product, version, limit=6, timeout=25):
                        or cd.get("baseSeverity") or _cvss_to_sev(score))
                 break
         items.append({"id": c.get("id"), "score": score, "severity": sev,
-                      "summary": desc[:160]})
+                      "summary": desc[:300]})
     # highest CVSS first, so the most dangerous issues lead
     items.sort(key=lambda x: (x["score"] is None, -(x["score"] or 0)))
     return {"total": data.get("totalResults", len(items)), "top": items[:limit]}
