@@ -768,7 +768,9 @@ def _nmap_services(host, mode, scheme, findings):
                     "version": s.get("version", ""),
                     "cve_ids": [],
                 },
-                attacks=_attacks_for("service_cve"),
+                # No CVE here, so drop the nuclei "Confirm" step (it has nothing to check
+                # and would only read as "inconclusive"); keep just the exploit step.
+                attacks=[a for a in _attacks_for("service_cve") if a.get("id") != "cve_confirm"],
             ))
         if sens and not is_web:
             item["sensitive"] = True

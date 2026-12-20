@@ -82,14 +82,17 @@ COPY . /app
 
 ENV PROWL_HOST=0.0.0.0 \
     PROWL_PORT=8787 \
-    PROWL_PROXY_PORT=8888
+    PROWL_PROXY_PORT=8888 \
+    MSF_RPC_PORT=55553
 EXPOSE 8787 8888
+RUN chmod +x /app/docker-entrypoint.sh
 WORKDIR /app/engine
-CMD ["python", "main.py"]
+CMD ["/app/docker-entrypoint.sh"]
 
 # Notes:
 # - nuclei downloads its templates on first run (a few hundred MB).
-# - Metasploit is bundled for the Pounce exploitation brick; nothing fires without the
-#   explicit per-step confirmations in the UI (resolve -> check -> launch).
+# - Metasploit runs as a local RPC daemon (msfrpcd on localhost) started by the
+#   entrypoint; the engine drives it over RPC so an exploit session stays alive.
+#   Nothing fires without the explicit per-step confirmations in the UI.
 # - WPScan (Ruby) and OWASP ZAP (Java) are heavier and left out of the base image;
 #   add them later if you want their specific coverage.

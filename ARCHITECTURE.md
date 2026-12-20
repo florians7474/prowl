@@ -194,25 +194,27 @@ user sees, then the real capability wired in behind each door.
    the French overlay lives in `web/i18n.js`, findings carry a French title/description,
    and `/api/test` takes a `lang` so runners answer in the chosen language.
 6. **v6 — the exploitation brick (Pounce) (done).** The loudest, last step a checklist can
-   offer: take a confirmed finding and exploit it through Metasploit. Service CVE findings
-   (A06) carry a **Confirm** step that runs the matching nuclei template to verify the service
-   really is affected, then an **Exploit with Metasploit** step worked through in three
-   explicit, escalating confirmations:
+   offer: take a service finding and exploit it through Metasploit, guided in two explicit,
+   escalating clicks:
    - *Resolve.* The first click maps the finding to a module, reading the correlation index
-     first (instant, offline) and falling back to a live Metasploit search. The top match is
-     shown and the user is asked to confirm the next step.
-   - *Check.* Prowl runs the module's own `check` against the target, verifying exploitability
-     without opening a shell. Only if the check confirms (or the module has no check) is the
-     launch step offered.
-   - *Launch.* On a final, loudest confirmation Prowl fires the exploit for real: it
-     auto-detects a reachable `LHOST` (silent UDP socket trick), sets a reverse payload and
-     `LPORT`, opens a session, runs one proof command to confirm code execution, then kills the
-     session so nothing lingers. The exact `run` command is handed back so the user can reopen
-     an interactive session themselves.
-   Metasploit is bundled in the image, built from source (Ruby + bundler) so it installs on the
-   Debian base without the Rapid7 apt repo, which does not resolve on trixie. Nothing fires on
-   its own: the three explicit confirmations above are the safety, so no exploit runs without a
-   deliberate click, and the launch step always carries the loudest noise indicator. The
+     first (instant, offline) and falling back to a live Metasploit search. Real exploit
+     modules are ranked ahead of auxiliary ones, the top match is shown, and the user is asked
+     to confirm the launch.
+   - *Launch.* On the loudest confirmation Prowl runs the exploit for real over the local
+     Metasploit RPC. It picks a **bind** payload where the module supports one, so the target
+     does not have to connect back to Prowl (the engine sits behind the container's NAT, so a
+     reverse shell would never return); it opens a session, runs one proof command to confirm
+     code execution, and keeps the session alive.
+   Metasploit runs inside the container as `msfrpcd` bound to localhost, started by the
+   entrypoint, and the engine is a local msgpack-RPC client (`engine/msfrpc.py`). Because the
+   session persists in msfrpcd between requests, a successful exploit opens an **interactive
+   terminal** in the interface (`/api/session` runs a command in the session and returns its
+   output), so the user sees exactly what the access gives them, rather than a one-shot `check`.
+   Metasploit itself is built from source (Ruby + bundler) so it installs on the Debian base
+   without the Rapid7 apt repo, which does not resolve on trixie. Nothing fires on its own: the
+   two explicit confirmations are the safety, and the launch step always carries the loudest
+   noise indicator. A service found purely by correlation (no CVE) drops the nuclei **Confirm**
+   step, which would only read as inconclusive, and keeps just the exploit step. The
    **correlation index**
    (`catalog/exploits.json`, versioned) maps a finding to its module keyed by CVE (a
    comprehensive offline map), by detected technology, and by the open service or port. The

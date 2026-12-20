@@ -22,6 +22,7 @@ from tools import available as tools_available, TOOL_BINARIES, ffuf_fuzz, which
 from runners import run_test, runnable_now
 from repeater import send_request
 import proxy as capture
+import msfrpc
 
 ROOT = Path(__file__).resolve().parent.parent
 WEB_DIR = ROOT / "web"
@@ -133,6 +134,21 @@ def api_intrude(req: IntrudeRequest):
 def intruder_available():
     """Whether ffuf is installed, so the UI only offers the Intruder when it can run."""
     return {"available": bool(which("ffuf"))}
+
+
+class SessionRequest(BaseModel):
+    session_id: str
+    cmd: str = ""
+
+
+@app.post("/api/session")
+def api_session(req: SessionRequest):
+    """Run one command inside a live Metasploit session opened by the exploit step, and
+    return its output. This is what powers the interactive terminal in the interface."""
+    cmd = (req.cmd or "").strip()
+    if not cmd:
+        return {"ok": False, "error": "empty command"}
+    return msfrpc.session_run(req.session_id, cmd)
 
 
 @app.get("/")

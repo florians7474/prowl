@@ -841,7 +841,12 @@ function renderTestResult(data, onConfirm) {
     box.appendChild(det);
   }
 
-  // A confirm-before-launch action (e.g. running a Metasploit check): render an
+  // A live Metasploit session was opened: give the user a real terminal on the target.
+  if (data.session && data.session.id) {
+    box.appendChild(renderTerminal(data.session));
+  }
+
+  // A confirm-before-launch action (e.g. launching the exploit): render an
   // explicit button that re-runs the step with the extra probe the backend asked for.
   if (data.confirm && typeof onConfirm === "function") {
     const label = (LANG === "fr" && data.confirm.label_fr) ? data.confirm.label_fr : data.confirm.label_en;
@@ -854,6 +859,59 @@ function renderTestResult(data, onConfirm) {
     box.appendChild(cbtn);
   }
   return box;
+}
+
+// A live interactive shell on the exploited target, driven through the Metasploit session
+// the exploit opened. The user types a command, Prowl runs it in the session over RPC and
+// shows the output, so a beginner sees exactly what the access gives them.
+function renderTerminal(session) {
+  const wrap = el("div", "tr-terminal");
+  wrap.appendChild(el("div", "tr-term-title", t("term_title", session.host, session.port)));
+  const out = el("pre", "tr-term-out");
+  out.textContent = t("term_hint");
+  wrap.appendChild(out);
+
+  const row = el("div", "tr-term-row");
+  row.appendChild(el("span", "tr-term-prompt", "$"));
+  const inp = el("input", "tr-term-input");
+  inp.type = "text";
+  inp.setAttribute("placeholder", t("term_placeholder"));
+  inp.autocomplete = "off";
+  inp.spellcheck = false;
+  const send = el("button", "tr-term-run", t("term_run"));
+  send.type = "button";
+  row.appendChild(inp);
+  row.appendChild(send);
+  wrap.appendChild(row);
+
+  async function run() {
+    const cmd = inp.value.trim();
+    if (!cmd) return;
+    inp.value = "";
+    out.textContent += "\n$ " + cmd + "\n";
+    out.scrollTop = out.scrollHeight;
+    send.disabled = true;
+    inp.disabled = true;
+    try {
+      const res = await fetch("/api/session", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ session_id: String(session.id), cmd }),
+      });
+      const data = await res.json();
+      out.textContent += data.ok ? (data.output || "") : ("[" + (data.error || t("term_closed")) + "]\n");
+    } catch (err) {
+      out.textContent += "[" + t("term_closed") + "]\n";
+    } finally {
+      send.disabled = false;
+      inp.disabled = false;
+      inp.focus();
+      out.scrollTop = out.scrollHeight;
+    }
+  }
+  send.addEventListener("click", run);
+  inp.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); run(); } });
+  return wrap;
 }
 
 // ---- Repeater ----
