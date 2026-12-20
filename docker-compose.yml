@@ -9,6 +9,10 @@ services:
       # Live capture proxy: point a browser's HTTP proxy at this port.
       - "8888:8888"
     restart: unless-stopped
+    # Metasploit is bundled in the image but the Pounce exploitation brick is dormant
+    # by default. Uncomment to arm it, so confirmed CVEs can run a Metasploit check.
+    # environment:
+    #   - PROWL_ENABLE_MSF=1
     # nuclei templates and any state persist here across restarts.
     volumes:
       - prowl-data:/root/.config

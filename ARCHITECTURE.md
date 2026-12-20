@@ -200,14 +200,17 @@ user sees, then the real capability wired in behind each door.
    for modules matching the CVE and asks the user to confirm; only then does Prowl run the
    module's own `check` against the target (verifying exploitability without opening a shell),
    and it hands back the exact `run` command for the user to pop a session themselves.
-   Metasploit is optional and not in the base image (weight); when `msfconsole` is absent the
-   step explains how to enable it. Still to do: bundle or point at Metasploit, auto-launch a
-   full session (payload/LHOST handling) behind the same confirmation, and a small, versioned
-   correlation index in the catalog that maps a finding to its module, keyed both by CVE (from
-   Nuclei on the web layer and from the nmap service/version scan on the
+   Metasploit is now bundled in the image, built from source (Ruby + bundler) so it installs
+   on the Debian base without the Rapid7 apt repo, which does not resolve on trixie. The brick
+   stays dormant by default: the engine drives Metasploit only when `PROWL_ENABLE_MSF=1` is set
+   on the container, so active exploitation is always a deliberate opt-in, never a silent
+   default; when it is dormant the step stays visible and explains how to arm it. Still to do:
+   auto-launch a full session (payload/LHOST handling) behind the same confirmation, and a
+   small, versioned correlation index in the catalog that maps a finding to its module, keyed
+   both by CVE (from Nuclei on the web layer and from the nmap service/version scan on the
    server layer) and by detected technology (for example a WordPress plugin version to its
-   module). Every launch needs explicit confirmation and the
-   step always carries the loudest noise indicator. Dormant unless an RPC password is set.
+   module). Every launch needs explicit confirmation and the step always carries the loudest
+   noise indicator.
 7. **More tools (idea).** Widen the toolbox within Prowl's web scope: **Nikto** for server
    misconfiguration scanning (Phase 1), **amass** alongside subfinder for deeper subdomain
    recon, and **Hydra** for credential brute force on login forms (a loud Phase 2 step).

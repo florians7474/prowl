@@ -319,14 +319,25 @@ def _katana_endpoint(obj):
     return req.get("endpoint") or obj.get("endpoint") or obj.get("url")
 
 
-# ---- Metasploit (optional exploitation back-end) ----
-# Metasploit is heavy, so it is not in the base image. When msfconsole is present
-# the exploit step is live; when it is absent Prowl falls back to guided commands.
+# ---- Metasploit (exploitation back-end) ----
+# Metasploit is bundled in the image, but the exploitation brick (Pounce) stays
+# dormant unless the operator arms it, so active exploitation is never a silent
+# default. It is live only when PROWL_ENABLE_MSF is set and msfconsole is present.
+
+def msf_enabled():
+    """Whether the Metasploit exploitation brick (Pounce) is armed. Dormant by
+    default: the operator opts in with PROWL_ENABLE_MSF=1, and msfconsole must be
+    present (it is in the autonomous image)."""
+    flag = os.environ.get("PROWL_ENABLE_MSF", "").strip().lower()
+    if flag in ("", "0", "false", "no", "off"):
+        return False
+    return which("msfconsole") is not None
+
 
 def _msf_run_console(commands, timeout=120):
     """Run a short, non-interactive msfconsole session (-q -x) and return its stdout,
     or None. `commands` is a list of console commands; an `exit` is appended."""
-    if not which("msfconsole"):
+    if not msf_enabled():
         return None
     script = "; ".join(list(commands) + ["exit"])
     code, out, _ = _run(["msfconsole", "-q", "-n", "-x", script], timeout=timeout)
@@ -339,7 +350,7 @@ _MSF_MODULE_RE = re.compile(r"\b((?:exploit|auxiliary)/[a-z0-9_]+/[a-z0-9_./-]+)
 def msf_search(cve, timeout=90):
     """Search Metasploit for exploit modules that reference a CVE. Returns a list of
     module paths (most capable first as msf orders them), or None."""
-    if not which("msfconsole") or not cve:
+    if not msf_enabled() or not cve:
         return None
     num = cve.upper().replace("CVE-", "")
     out = _msf_run_console([f"search cve:{num} type:exploit"], timeout=timeout)
@@ -360,7 +371,7 @@ def msf_check(module, host, port, timeout=200):
     """Run a module's `check` against a target: Metasploit verifies whether the host
     is exploitable, without launching a payload. Returns {verdict, output} where
     verdict is vulnerable / safe / unknown, or None if msfconsole is absent."""
-    if not which("msfconsole") or not module or not host:
+    if not msf_enabled() or not module or not host:
         return None
     cmds = [f"use {module}", f"set RHOSTS {host}"]
     if port:

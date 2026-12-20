@@ -112,7 +112,7 @@ The logic behind the order is the thing Prowl is really teaching: least risky to
 
 Prowl does not reinvent the hard parts. In the spirit of assembling proven open source building blocks, it orchestrates mature, well-known tools behind a single simple interface, and adds the one thing none of them have: guidance. Each building block below maps to a phase of Prowl's workflow.
 
-The autonomous image ships a core toolset preinstalled: **webanalyze, httpx, Katana, Nuclei, ffuf, subfinder, dnsx, sqlmap, feroxbuster, Arjun and nmap**, plus **Chromium** for Katana's JavaScript-rendering crawl. The heavier tools (OWASP ZAP, WPScan) are left out to keep the image lean and can be added when their specific coverage is wanted. Any tool that is present is used; anything absent falls back to the built-in baseline.
+The autonomous image ships a core toolset preinstalled: **webanalyze, httpx, Katana, Nuclei, ffuf, subfinder, dnsx, sqlmap, feroxbuster, Arjun and nmap**, plus **Chromium** for Katana's JavaScript-rendering crawl, and **Metasploit** for the exploitation brick (bundled but dormant until armed, see below). The heavier tools (OWASP ZAP, WPScan) are left out to keep the image lean and can be added when their specific coverage is wanted. Any tool that is present is used; anything absent falls back to the built-in baseline.
 
 ### Request replay and interception (equivalent to Burp's Repeater and Proxy)
 
@@ -167,6 +167,8 @@ Prowl ships as a self-contained container: the engine plus the open source tools
 **Phase 2 — test (working).** Each checklist step can run for real: click **Test** and Prowl performs that one attack against the specific entry point, then returns a plain-language verdict with its severity, what it lets an attacker do, how to fix it, the exact command to reproduce it by hand, and the raw tool log. Live steps include: the reflected-XSS precondition and a cross-site scripting payload probe (on URL parameters and on form fields), SQL injection via sqlmap (on parameters and forms), a **Prove it** step that extracts real data through a confirmed injection, an access-control (IDOR) check, a login-exposure check, default-credentials, username enumeration, password brute force, form field mapping, and a replay of any Nuclei detection on demand. The interface shows a live Test button only for steps the engine can actually run; the rest stay marked as planned.
 
 **Repeater and Intruder.** Beyond the guided steps, Prowl offers the two manual tools a pentester reaches for. The **Repeater** takes any request Prowl already knows, lets the user edit it by hand, resends it and shows the raw response. The **Intruder** fires a wordlist (a built-in list of common paths, or the user's own) at a marked FUZZ position with ffuf, for hidden-path and parameter discovery, and reports the responses that stand out.
+
+**Exploitation (Pounce).** As the loudest, last step on a confirmed server-side CVE, Prowl maps the finding to a Metasploit module, asks for explicit confirmation, and then runs that module's own `check` to verify exploitability without opening a shell. Metasploit is bundled in the image but the brick is **dormant by default**: it runs only when the container is started with `PROWL_ENABLE_MSF=1`, so active exploitation is always a deliberate choice. When it is dormant, the step stays visible and explains how to arm it.
 
 **Roadmap.** What is left, in order:
 

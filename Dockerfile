@@ -41,6 +41,26 @@ RUN curl -sSL -o /tmp/ferox.zip \
     && cd /tmp && unzip -q ferox.zip && mv feroxbuster /usr/local/bin/ \
     && chmod +x /usr/local/bin/feroxbuster && rm -f /tmp/ferox.zip
 
+# Metasploit Framework, built from source so it installs cleanly on this Debian base.
+# The Rapid7 omnibus installer adds an apt repo that does not resolve on Debian trixie;
+# the from-source route (Ruby + bundler, the same path the official Metasploit image
+# uses) avoids any third-party repo and keeps the image self-contained. It powers the
+# optional exploitation brick (Pounce). This is the heavy part of the build (native gem
+# compilation) and adds roughly 2 GB; everything else works without it.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      ruby ruby-dev build-essential patch pkg-config \
+      libpq-dev libpcap-dev libsqlite3-dev libffi-dev libssl-dev \
+      libxml2-dev libxslt1-dev zlib1g-dev \
+    && git clone --depth 1 https://github.com/rapid7/metasploit-framework.git /opt/metasploit-framework \
+    && cd /opt/metasploit-framework \
+    && gem install --no-document bundler \
+    && bundle config set --local without 'development test' \
+    && bundle install \
+    && for b in msfconsole msfvenom msfrpcd msfdb msfd; do \
+         ln -sf /opt/metasploit-framework/$b /usr/local/bin/$b; \
+       done \
+    && rm -rf /var/lib/apt/lists/*
+
 # The Go tools built in stage 1
 COPY --from=gotools /out/ /usr/local/bin/
 
@@ -62,12 +82,16 @@ COPY . /app
 
 ENV PROWL_HOST=0.0.0.0 \
     PROWL_PORT=8787 \
-    PROWL_PROXY_PORT=8888
+    PROWL_PROXY_PORT=8888 \
+    PROWL_ENABLE_MSF=0
 EXPOSE 8787 8888
 WORKDIR /app/engine
 CMD ["python", "main.py"]
 
 # Notes:
 # - nuclei downloads its templates on first run (a few hundred MB).
+# - Metasploit is bundled for the Pounce exploitation brick, but stays dormant: the
+#   engine only drives it when PROWL_ENABLE_MSF=1, so active exploitation is never a
+#   silent default. Arm it in docker-compose.yml when you want Pounce live.
 # - WPScan (Ruby) and OWASP ZAP (Java) are heavier and left out of the base image;
 #   add them later if you want their specific coverage.
