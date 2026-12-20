@@ -26,7 +26,7 @@ from urllib.parse import urlparse, parse_qs, urlencode, urlunparse, urljoin
 
 import requests
 
-from tools import which, _run, nuclei_replay, msf_search, msf_check
+from tools import which, _run, nuclei_replay, nuclei_tags, msf_search, msf_check
 
 UA = "Prowl/0.1 (+security-testing)"
 
@@ -2410,10 +2410,28 @@ def nuclei_replay_runner(url, probe=None):
 
 # ---- service CVE confirmation (nuclei) ----
 
+# Map an nmap product name to the nuclei tag for that software, so a confirm can run
+# every template nuclei has for it (its coverage follows software, not CVSS score).
+_NUCLEI_TAGS = ["jenkins", "wordpress", "tomcat", "gitlab", "grafana", "confluence",
+                "jira", "drupal", "joomla", "phpmyadmin", "nginx", "tomcat", "weblogic",
+                "openssh", "exchange", "citrix", "fortinet", "vmware", "gitea", "zabbix",
+                "kibana", "elasticsearch", "rabbitmq", "solr", "struts", "spring"]
+
+
+def _nuclei_tag(product):
+    p = (product or "").lower()
+    for tag in _NUCLEI_TAGS:
+        if tag in p:
+            return tag
+    m = re.search(r"[a-z][a-z0-9]{2,}", p)
+    return m.group(0) if m else ""
+
+
 def cve_confirm(url, probe=None):
-    """Confirm a service's known CVEs against the live service: run the nuclei
-    detection template for each CVE id and report whether the service is actually
-    affected (present) or only version-matched (inconclusive)."""
+    """Confirm a service against the live target with nuclei: run the detection template
+    for each known CVE id AND every template tagged with the detected software (nuclei's
+    coverage follows software, not CVSS score, so the tag catches far more). Reports
+    present (really affected) or inconclusive (version-based lead only)."""
     probe = probe or {}
     lang = probe.get("_lang", "en")
     if not which("nuclei"):
@@ -2421,21 +2439,42 @@ def cve_confirm(url, probe=None):
                                          "nuclei n'est pas installé dans ce moteur."))
     target = probe.get("target") or url
     cve_ids = [c for c in (probe.get("cve_ids") or []) if c][:15]
-    if not target or not cve_ids:
-        return _result("inconclusive", L(lang, "No CVE templates to check for this service.",
-                                         "Aucun template CVE à vérifier pour ce service."))
+    tag = _nuclei_tag(probe.get("product") or probe.get("service"))
+    if not target or (not cve_ids and not tag):
+        return _result("inconclusive", L(lang, "Nothing to check for this service.",
+                                         "Rien à vérifier pour ce service."))
 
     ids = ",".join(cve_ids)
-    repro = _repro(["nuclei", "-id", ids, "-u", target])
+    repro_parts = []
+    if tag:
+        repro_parts.append(f"nuclei -tags {tag} -u {target}")
+    if ids:
+        repro_parts.append(f"nuclei -id {ids} -u {target}")
+    repro = _repro(repro_parts[0].split()) if len(repro_parts) == 1 else "\n".join(repro_parts)
     explain = L(lang,
-                "This runs nuclei's own detection template for each known CVE against the live "
-                "service, so a match means the service really is affected — not just that its "
-                "version appears in a vulnerability list.",
-                "Ceci lance le template de détection de nuclei pour chaque CVE connue contre le "
-                "service en direct : une correspondance signifie que le service est réellement "
-                "affecté, pas seulement que sa version figure dans une liste de vulnérabilités.")
+                "This runs nuclei's detection templates against the live service — every template "
+                f"for the detected software{' (' + tag + ')' if tag else ''} plus each known CVE — so a "
+                "match means the service really is affected, not just that its version appears in a list.",
+                "Ceci lance les templates de détection de nuclei contre le service en direct — tous les "
+                f"templates du logiciel détecté{' (' + tag + ')' if tag else ''} plus chaque CVE connue — "
+                "donc une correspondance signifie que le service est réellement affecté, pas seulement que "
+                "sa version figure dans une liste.")
 
-    matches = nuclei_replay(ids, target, cookie=_auth_cookie()) or []
+    cookie = _auth_cookie()
+    matches = []
+    if ids:
+        matches += nuclei_replay(ids, target, cookie=cookie) or []
+    if tag:
+        matches += nuclei_tags(tag, target, cookie=cookie) or []
+    # de-duplicate on template id + where it matched
+    seen, uniq = set(), []
+    for m in matches:
+        k = (m.get("template_id"), m.get("matched_at"))
+        if k not in seen:
+            seen.add(k)
+            uniq.append(m)
+    matches = uniq
+
     if matches:
         confirmed = sorted({m.get("template_id") for m in matches if m.get("template_id")})
         sev = _NUCLEI_SEV.get(matches[0].get("severity", "high"), "High")
@@ -2466,7 +2505,7 @@ def cve_confirm(url, probe=None):
           "a version-based finding, not a confirmed one — treat it as a lead, not a proof.",
           "nuclei n'a pas de template de détection pour ces CVE, ou le service n'a pas réagi. Ça reste "
           "un finding basé sur la version, pas une confirmation — à prendre comme une piste, pas une preuve."),
-        f"Checked {ids} against {target} with no template match.",
+        f"Checked {'tags=' + tag + ' ' if tag else ''}{ids} against {target} with no template match.",
         reproduce=repro, explain=explain)
 
 

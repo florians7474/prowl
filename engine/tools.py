@@ -533,6 +533,21 @@ def nuclei_replay(template_id, target, timeout=120, cookie=""):
     return _parse_nuclei_jsonl(out, target)
 
 
+def nuclei_tags(tags, target, timeout=240, cookie=""):
+    """Run every nuclei template carrying one of these tags against a target — the way
+    to confirm a service when you know the software (e.g. tags=jenkins) rather than a
+    specific CVE id, since nuclei's template coverage follows software, not CVSS score.
+    Returns parsed matches (possibly empty), or None if nuclei is absent."""
+    if not which("nuclei") or not tags or not target:
+        return None
+    cmd = ["nuclei", "-tags", tags, "-u", target, "-jsonl", "-silent",
+           "-timeout", "6", "-retries", "1", "-no-interactsh"]
+    if cookie:
+        cmd += ["-H", f"Cookie: {cookie}"]
+    _code, out, _err = _run(cmd, timeout=timeout)
+    return _parse_nuclei_jsonl(out, target)
+
+
 _WORDLIST_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                              "catalog", "wordlists")
 
