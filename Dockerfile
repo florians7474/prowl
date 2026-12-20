@@ -82,16 +82,14 @@ COPY . /app
 
 ENV PROWL_HOST=0.0.0.0 \
     PROWL_PORT=8787 \
-    PROWL_PROXY_PORT=8888 \
-    PROWL_ENABLE_MSF=0
+    PROWL_PROXY_PORT=8888
 EXPOSE 8787 8888
 WORKDIR /app/engine
 CMD ["python", "main.py"]
 
 # Notes:
 # - nuclei downloads its templates on first run (a few hundred MB).
-# - Metasploit is bundled for the Pounce exploitation brick, but stays dormant: the
-#   engine only drives it when PROWL_ENABLE_MSF=1, so active exploitation is never a
-#   silent default. Arm it in docker-compose.yml when you want Pounce live.
+# - Metasploit is bundled for the Pounce exploitation brick; nothing fires without the
+#   explicit per-step confirmations in the UI (resolve -> check -> launch).
 # - WPScan (Ruby) and OWASP ZAP (Java) are heavier and left out of the base image;
 #   add them later if you want their specific coverage.

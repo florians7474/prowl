@@ -2531,12 +2531,10 @@ def cve_exploit(url, probe=None):
         return _result(
             "unsupported",
             L(lang,
-              "Metasploit is bundled in this engine but the exploitation brick is dormant. Arm it by "
-              "setting PROWL_ENABLE_MSF=1 on the container (then restart), so active exploitation is "
-              "always a deliberate choice, never a silent default.",
-              "Metasploit est embarqué dans ce moteur mais la brique d'exploitation est en veille. Active-la "
-              "en réglant PROWL_ENABLE_MSF=1 sur le conteneur (puis redémarre), pour que l'exploitation active "
-              "reste un choix délibéré, jamais une valeur par défaut silencieuse."),
+              "Metasploit is not available in this engine, so Prowl can't run the exploit here. It ships "
+              "in the autonomous image; run the exploit from a machine that has msfconsole if this build lacks it.",
+              "Metasploit n'est pas disponible dans ce moteur, Prowl ne peut donc pas lancer l'exploit ici. Il est "
+              "fourni dans l'image autonome ; lance l'exploit depuis une machine qui a msfconsole si ce build ne l'a pas."),
             severity="High")
     if not host:
         return _result("inconclusive", L(lang, "No target host for this service.",
@@ -2733,7 +2731,7 @@ def runnable_now():
         ("form", "field_mapping"),
         ("login_form", "username_enumeration"),
         ("login_form", "brute_force"),
-        # Always clickable: when the exploitation brick is dormant the runner explains how to arm it.
+        # Always clickable: when Metasploit is absent the runner says so.
         ("service_cve", "cve_exploit"),
     ]
     if which("sqlmap"):

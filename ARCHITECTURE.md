@@ -210,10 +210,10 @@ user sees, then the real capability wired in behind each door.
      session so nothing lingers. The exact `run` command is handed back so the user can reopen
      an interactive session themselves.
    Metasploit is bundled in the image, built from source (Ruby + bundler) so it installs on the
-   Debian base without the Rapid7 apt repo, which does not resolve on trixie. The brick stays
-   dormant by default: the engine drives Metasploit only when `PROWL_ENABLE_MSF=1` is set on the
-   container, so active exploitation is always a deliberate opt-in, never a silent default; when
-   it is dormant the step stays visible and explains how to arm it. The **correlation index**
+   Debian base without the Rapid7 apt repo, which does not resolve on trixie. Nothing fires on
+   its own: the three explicit confirmations above are the safety, so no exploit runs without a
+   deliberate click, and the launch step always carries the loudest noise indicator. The
+   **correlation index**
    (`catalog/exploits.json`, versioned) maps a finding to its module keyed both by CVE (from
    Nuclei on the web layer and from the nmap service/version scan on the server layer) and by
    detected technology (for example a vsftpd 2.3.4 service to its backdoor module). Every launch

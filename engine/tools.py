@@ -320,17 +320,13 @@ def _katana_endpoint(obj):
 
 
 # ---- Metasploit (exploitation back-end) ----
-# Metasploit is bundled in the image, but the exploitation brick (Pounce) stays
-# dormant unless the operator arms it, so active exploitation is never a silent
-# default. It is live only when PROWL_ENABLE_MSF is set and msfconsole is present.
+# Metasploit is bundled in the autonomous image. The exploitation brick (Pounce) is
+# gated by the explicit per-step confirmations in the UI (resolve -> check -> launch):
+# nothing fires without a deliberate click, so that is the safety, not an on/off flag.
 
 def msf_enabled():
-    """Whether the Metasploit exploitation brick (Pounce) is armed. Dormant by
-    default: the operator opts in with PROWL_ENABLE_MSF=1, and msfconsole must be
-    present (it is in the autonomous image)."""
-    flag = os.environ.get("PROWL_ENABLE_MSF", "").strip().lower()
-    if flag in ("", "0", "false", "no", "off"):
-        return False
+    """Whether Metasploit is available to drive. True when msfconsole is present, which
+    it is in the autonomous image."""
     return which("msfconsole") is not None
 
 
@@ -414,7 +410,7 @@ def msf_exploit(module, host, port, lhost, lport=4444, proof_cmd="id", payload=N
     """Launch an exploit module for real against the authorized target. Fires the module
     with an auto-detected LHOST and a reverse payload, waits for a session, runs one proof
     command in it, then kills every session so none dangles after the call. Returns
-    {opened, output} or None when the brick is dormant. This is the loudest thing Prowl does."""
+    {opened, output} or None when Metasploit is absent. This is the loudest thing Prowl does."""
     if not msf_enabled() or not module or not host or not lhost:
         return None
     cmds = [f"use {module}", f"set RHOSTS {host}"]
