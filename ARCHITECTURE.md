@@ -140,6 +140,7 @@ Two tests chain off the session. The **authorization gate** proves whether broke
   index.html / styles.css
 /catalog       the attack catalog: OWASP categories, per-target checklists, noise levels, explanations
   owasp.json / attacks.json / fingerprints.json
+  exploits.json  correlation index: finding (CVE or technology) -> Metasploit module
   wordlists/     built-in wordlists for the Intruder
 /docs          design and usage docs
 ```
@@ -192,25 +193,31 @@ user sees, then the real capability wired in behind each door.
    and the engine's verdicts switch between English and French. English stays canonical;
    the French overlay lives in `web/i18n.js`, findings carry a French title/description,
    and `/api/test` takes a `lang` so runners answer in the chosen language.
-6. **v6 — the exploitation brick (Pounce) (in progress).** The loudest, last step a checklist
-   can offer: take a confirmed finding and exploit it through Metasploit. Implemented so far:
-   service CVE findings (A06) carry a two-step checklist — a safe **Confirm** step that runs
-   the matching nuclei template to verify the service really is affected, then an **Exploit
-   with Metasploit** step that is confirm-before-launch: the first click searches Metasploit
-   for modules matching the CVE and asks the user to confirm; only then does Prowl run the
-   module's own `check` against the target (verifying exploitability without opening a shell),
-   and it hands back the exact `run` command for the user to pop a session themselves.
-   Metasploit is now bundled in the image, built from source (Ruby + bundler) so it installs
-   on the Debian base without the Rapid7 apt repo, which does not resolve on trixie. The brick
-   stays dormant by default: the engine drives Metasploit only when `PROWL_ENABLE_MSF=1` is set
-   on the container, so active exploitation is always a deliberate opt-in, never a silent
-   default; when it is dormant the step stays visible and explains how to arm it. Still to do:
-   auto-launch a full session (payload/LHOST handling) behind the same confirmation, and a
-   small, versioned correlation index in the catalog that maps a finding to its module, keyed
-   both by CVE (from Nuclei on the web layer and from the nmap service/version scan on the
-   server layer) and by detected technology (for example a WordPress plugin version to its
-   module). Every launch needs explicit confirmation and the step always carries the loudest
-   noise indicator.
+6. **v6 — the exploitation brick (Pounce) (done).** The loudest, last step a checklist can
+   offer: take a confirmed finding and exploit it through Metasploit. Service CVE findings
+   (A06) carry a **Confirm** step that runs the matching nuclei template to verify the service
+   really is affected, then an **Exploit with Metasploit** step worked through in three
+   explicit, escalating confirmations:
+   - *Resolve.* The first click maps the finding to a module, reading the correlation index
+     first (instant, offline) and falling back to a live Metasploit search. The top match is
+     shown and the user is asked to confirm the next step.
+   - *Check.* Prowl runs the module's own `check` against the target, verifying exploitability
+     without opening a shell. Only if the check confirms (or the module has no check) is the
+     launch step offered.
+   - *Launch.* On a final, loudest confirmation Prowl fires the exploit for real: it
+     auto-detects a reachable `LHOST` (silent UDP socket trick), sets a reverse payload and
+     `LPORT`, opens a session, runs one proof command to confirm code execution, then kills the
+     session so nothing lingers. The exact `run` command is handed back so the user can reopen
+     an interactive session themselves.
+   Metasploit is bundled in the image, built from source (Ruby + bundler) so it installs on the
+   Debian base without the Rapid7 apt repo, which does not resolve on trixie. The brick stays
+   dormant by default: the engine drives Metasploit only when `PROWL_ENABLE_MSF=1` is set on the
+   container, so active exploitation is always a deliberate opt-in, never a silent default; when
+   it is dormant the step stays visible and explains how to arm it. The **correlation index**
+   (`catalog/exploits.json`, versioned) maps a finding to its module keyed both by CVE (from
+   Nuclei on the web layer and from the nmap service/version scan on the server layer) and by
+   detected technology (for example a vsftpd 2.3.4 service to its backdoor module). Every launch
+   needs explicit confirmation and the step always carries the loudest noise indicator.
 7. **More tools (idea).** Widen the toolbox within Prowl's web scope: **Nikto** for server
    misconfiguration scanning (Phase 1), **amass** alongside subfinder for deeper subdomain
    recon, and **Hydra** for credential brute force on login forms (a loud Phase 2 step).
