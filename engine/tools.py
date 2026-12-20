@@ -175,7 +175,11 @@ def nmap_scan(host: str, mode="rapide", timeout=None):
     flags = _NMAP_MODES.get(mode, _NMAP_MODES["rapide"])
     timeout = timeout or _NMAP_TIMEOUT.get(mode, 240)
     host_to = max(60, timeout - 30)
-    cmd = ["nmap", "-Pn", "-T4", "--host-timeout", f"{host_to}s", *flags, "-oX", "-", host]
+    # --max-rate / --max-retries cap how fast and how many packets fly at once, so a
+    # scan (especially the full-port mode) can't exhaust the NAT/conntrack table of a
+    # gateway the engine sits behind. -T3 keeps the timing gentle for the same reason.
+    cmd = ["nmap", "-Pn", "-T3", "--max-rate", "300", "--max-retries", "2",
+           "--host-timeout", f"{host_to}s", *flags, "-oX", "-", host]
     code, out, _ = _run(cmd, timeout=timeout)
     if not out:
         return None
@@ -393,9 +397,11 @@ def feroxbuster_scan(url: str, cookie="", timeout=200, extended=False):
         return None
     depth = "1" if extended else "2"
     time_limit = "330s" if extended else "150s"
+    # --rate-limit caps requests/second so a big wordlist can't flood the NAT/conntrack
+    # table of a gateway the engine sits behind (which starves the host of connections).
     cmd = ["feroxbuster", "-u", url, "-w", wordlist, "--silent", "-k",
-           "-t", "20", "-d", depth, "--timeout", "7", "--time-limit", time_limit,
-           "-s", "200,204,301,302,307,401,403,405"]
+           "-t", "20", "--rate-limit", "100", "-d", depth, "--timeout", "7",
+           "--time-limit", time_limit, "-s", "200,204,301,302,307,401,403,405"]
     if cookie:
         cmd += ["-H", f"Cookie: {cookie}"]
     code, out, _ = _run(cmd, timeout=timeout)
