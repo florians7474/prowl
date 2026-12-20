@@ -10,9 +10,10 @@ services:
       - "8888:8888"
     restart: unless-stopped
     # Metasploit is bundled in the image but the Pounce exploitation brick is dormant
-    # by default. Uncomment to arm it, so confirmed CVEs can run a Metasploit check.
-    # environment:
-    #   - PROWL_ENABLE_MSF=1
+    # by default (0). To arm it, put PROWL_ENABLE_MSF=1 in a .env file next to this
+    # compose file (git-ignored); nothing here needs editing.
+    environment:
+      - PROWL_ENABLE_MSF=${PROWL_ENABLE_MSF:-0}
     # nuclei templates and any state persist here across restarts.
     volumes:
       - prowl-data:/root/.config
