@@ -35,6 +35,7 @@ from tools import (
     arjun_scan,
     subfinder_run,
     nmap_scan,
+    modules_for_service,
     available as tools_available,
 )
 
@@ -743,6 +744,32 @@ def _nmap_services(host, mode, scheme, findings):
             item["cve_total"] = cve["total"]
             item["cve_severity"] = cve["severity"]
             item["cves"] = cve["top"]
+        # Fallback: when the version yields no CVE finding but the open service maps to a
+        # known exploit module, the service is still a real target. File an A06 finding
+        # with the same exploit checklist, keyed by the service itself.
+        elif not is_web and any(m.startswith("exploit/")
+                                for m in modules_for_service(name, port, s.get("product", ""))):
+            svc = s.get("service", "service")
+            ver = (" ".join(x for x in (s.get("product"), s.get("version")) if x)).strip()
+            findings.append(Finding(
+                type="service_cve", owasp="A06",
+                title=f"{svc} on port {port}: a known exploit module exists",
+                title_fr=f"{svc} sur le port {port} : un module d'exploit connu existe",
+                entry_point=f"{host}:{port}",
+                description=f"{ver or svc} on port {port} maps to a known Metasploit module by service. No CVE was matched on the version, but the service is still worth testing.",
+                description_fr=f"{ver or svc} sur le port {port} correspond à un module Metasploit connu par service. Aucune CVE n'a été associée à la version, mais le service reste à tester.",
+                evidence=ver,
+                probe={
+                    "target": cve_target,
+                    "host": host,
+                    "port": port,
+                    "service": name,
+                    "product": s.get("product", ""),
+                    "version": s.get("version", ""),
+                    "cve_ids": [],
+                },
+                attacks=_attacks_for("service_cve"),
+            ))
         if sens and not is_web:
             item["sensitive"] = True
             item["note"], item["note_fr"] = sens

@@ -27,7 +27,8 @@ from urllib.parse import urlparse, parse_qs, urlencode, urlunparse, urljoin
 import requests
 
 from tools import (which, _run, nuclei_replay, nuclei_tags, msf_search, msf_check,
-                   msf_enabled, msf_exploit, _detect_lhost, modules_for_cve, modules_for_tech)
+                   msf_enabled, msf_exploit, _detect_lhost, modules_for_cve, modules_for_tech,
+                   modules_for_service)
 
 UA = "Prowl/0.1 (+security-testing)"
 
@@ -2631,6 +2632,10 @@ def cve_exploit(url, probe=None):
 
     # Phase 1: resolve modules and ask to confirm. Nothing is launched here.
     # The correlation index comes first (instant, offline), then a live Metasploit search.
+    # Order of correlation: CVE, then detected technology, then the open service/port.
+    # Service/port correlation is what catches a target whose version yields no usable
+    # CVE (the open service is still a real attack surface).
+    service = probe.get("service", "")
     modules = []
     for cid in cve_ids[:6]:
         for m in modules_for_cve(cid):
@@ -2639,17 +2644,22 @@ def cve_exploit(url, probe=None):
     for m in modules_for_tech(product, version):
         if m not in modules:
             modules.append(m)
+    for m in modules_for_service(service, port, product):
+        if m not in modules:
+            modules.append(m)
     from_index = len(modules)
     for cid in cve_ids[:6]:
         for m in (msf_search(cid) or []):
             if m not in modules:
                 modules.append(m)
+    # Rank real exploit modules ahead of auxiliary ones (scanners, logins), keeping order.
+    modules.sort(key=lambda m: 0 if m.startswith("exploit/") else 1)
     if not modules:
         return _result(
             "unsupported",
             L(lang,
-              f"No Metasploit exploit module matches these CVEs ({', '.join(cve_ids[:4])}) or {product} {version}.",
-              f"Aucun module d'exploit Metasploit ne correspond à ces CVE ({', '.join(cve_ids[:4])}) ou à {product} {version}."))
+              f"No Metasploit module matches these CVEs ({', '.join(cve_ids[:4])}), {product} {version}, or the {service or 'service'} on port {port}.",
+              f"Aucun module Metasploit ne correspond à ces CVE ({', '.join(cve_ids[:4])}), à {product} {version}, ni au service {service or ''} sur le port {port}."))
     chosen = modules[0]
     src = L(lang, "from Prowl's correlation index" if from_index else "from a live Metasploit search",
             "depuis l'index de corrélation de Prowl" if from_index else "depuis une recherche Metasploit en direct")

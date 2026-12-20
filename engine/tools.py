@@ -474,6 +474,24 @@ def modules_for_tech(product, version=""):
     return mods
 
 
+def modules_for_service(service="", port="", product=""):
+    """Metasploit modules the index maps to an open service, by service name and by port.
+    This is what catches a target whose version yields no usable CVE: the open service is
+    still a real attack surface (e.g. an FTP service on a non-standard port maps to the
+    FTP modules). Returns modules by service name first, then by port, de-duplicated."""
+    idx = _load_exploit_index()
+    mods = []
+    # Product first (more specific, e.g. "proftpd"), then the generic service name ("ftp").
+    for key in (str(product or "").lower(), str(service or "").lower()):
+        for m in idx.get("by_service", {}).get(key, []):
+            if m not in mods:
+                mods.append(m)
+    for m in idx.get("by_port", {}).get(str(port or ""), []):
+        if m not in mods:
+            mods.append(m)
+    return mods
+
+
 # ---- feroxbuster (recursive content discovery) and arjun (hidden parameters) ----
 # These power the "noisy" discovery tier: they actively brute-force paths and
 # parameters, so they are opt-in and kept tightly bounded (short wordlist, capped

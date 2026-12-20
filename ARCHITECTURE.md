@@ -214,10 +214,13 @@ user sees, then the real capability wired in behind each door.
    its own: the three explicit confirmations above are the safety, so no exploit runs without a
    deliberate click, and the launch step always carries the loudest noise indicator. The
    **correlation index**
-   (`catalog/exploits.json`, versioned) maps a finding to its module keyed both by CVE (from
-   Nuclei on the web layer and from the nmap service/version scan on the server layer) and by
-   detected technology (for example a vsftpd 2.3.4 service to its backdoor module). Every launch
-   needs explicit confirmation and the step always carries the loudest noise indicator.
+   (`catalog/exploits.json`, versioned) maps a finding to its module keyed by CVE (a
+   comprehensive offline map), by detected technology, and by the open service or port. The
+   service/port key is what catches a target whose version yields no usable CVE: an nmap-found
+   service that maps to a known exploit module (vsftpd, Samba, UnrealIRCd, distcc, …) gets the
+   same A06 exploit checklist even when NVD returned nothing: the open service is a real target
+   on its own, not only a version in a list. Every launch needs explicit confirmation and the
+   step always carries the loudest noise indicator.
 7. **More tools (idea).** Widen the toolbox within Prowl's web scope: **Nikto** for server
    misconfiguration scanning (Phase 1), **amass** alongside subfinder for deeper subdomain
    recon, and **Hydra** for credential brute force on login forms (a loud Phase 2 step).
