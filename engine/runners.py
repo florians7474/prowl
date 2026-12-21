@@ -2600,10 +2600,22 @@ def cve_exploit(url, probe=None):
         for m in (msf_search(cid) or []):
             if m not in modules:
                 modules.append(m)
-    # Real exploit modules first (they open a shell), auxiliary ones (scanners) after.
-    modules.sort(key=lambda m: 0 if m.startswith("exploit/") else 1)
-    modules = [m for m in modules if m.startswith("exploit/")] or modules
+    # Keep only real exploit modules: they are the ones that open a shell. Auxiliary and
+    # DoS modules are dropped on purpose, Prowl will not fire a denial-of-service against
+    # the target, and a scanner opens no session.
+    had_any = bool(modules)
+    modules = [m for m in modules if m.startswith("exploit/")]
     if not modules:
+        if had_any:
+            return _result(
+                "unsupported",
+                L(lang,
+                  f"No Metasploit module opens a shell on this service ({product or service} {version}). "
+                  "The only matches are auxiliary modules (a scanner or a denial-of-service), which Prowl will "
+                  "not fire. This service is not a shell target here.",
+                  f"Aucun module Metasploit n'ouvre de shell sur ce service ({product or service} {version}). "
+                  "Les seules correspondances sont des modules auxiliaires (un scanner ou un déni de service), que "
+                  "Prowl ne lance pas. Ce service n'est pas une cible à shell ici."))
         return _result(
             "unsupported",
             L(lang,
