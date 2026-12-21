@@ -66,6 +66,8 @@ function setLang(lang) {
   if (window.__refreshAuthState) window.__refreshAuthState();
   if (!document.getElementById("repeater").classList.contains("hidden")) renderRepeaterExamples();
   if (typeof CAP_OPEN !== "undefined" && CAP_OPEN) applyCaptureState();
+  if (guideEl && !guideEl.classList.contains("hidden")) renderGuideStep();
+  if (historyEl && !historyEl.classList.contains("hidden")) loadHistory();
 }
 
 function scanPhases() {
@@ -1508,6 +1510,73 @@ async function deleteAnalysis(id, url) {
   if (openBtn) openBtn.addEventListener("click", () => toggleHistory());
   if (closeBtn) closeBtn.addEventListener("click", () => toggleHistory(false));
   if (newBtn) newBtn.addEventListener("click", () => { clearHome(); toggleHistory(false); if (input) input.focus(); });
+})();
+
+// ---- Guide: a short step-by-step walkthrough, shown on first visit ----
+const GUIDE_STEPS = ["g1", "g2", "g3", "g4", "g5"];
+let guideIdx = 0;
+const guideEl = document.getElementById("guide");
+
+function renderGuideStep() {
+  const total = GUIDE_STEPS.length;
+  const k = GUIDE_STEPS[guideIdx];
+  const no = document.getElementById("guide-stepno");
+  const title = document.getElementById("guide-title");
+  const body = document.getElementById("guide-body");
+  const dots = document.getElementById("guide-dots");
+  const prev = document.getElementById("guide-prev");
+  const next = document.getElementById("guide-next");
+  if (no) no.textContent = t("g_step", guideIdx + 1, total);
+  if (title) title.textContent = t(k + "_title");
+  if (body) body.textContent = t(k + "_body");
+  if (prev) prev.disabled = guideIdx === 0;
+  if (next) next.textContent = guideIdx === total - 1 ? t("g_start") : t("g_next");
+  if (dots) {
+    dots.innerHTML = "";
+    for (let i = 0; i < total; i++) {
+      dots.appendChild(el("span", "guide-dot" + (i === guideIdx ? " on" : "")));
+    }
+  }
+}
+
+function openGuide() {
+  guideIdx = 0;
+  renderGuideStep();
+  if (guideEl) guideEl.classList.remove("hidden");
+}
+
+function closeGuide() {
+  if (guideEl) guideEl.classList.add("hidden");
+  try { localStorage.setItem("prowl_guide_seen", "1"); } catch (e) {}
+}
+
+function guideNext() {
+  if (guideIdx >= GUIDE_STEPS.length - 1) { closeGuide(); return; }
+  guideIdx++;
+  renderGuideStep();
+}
+
+function guidePrev() {
+  if (guideIdx <= 0) return;
+  guideIdx--;
+  renderGuideStep();
+}
+
+(function initGuide() {
+  const openBtn = document.getElementById("guide-open");
+  const closeBtn = document.getElementById("guide-close");
+  const prev = document.getElementById("guide-prev");
+  const next = document.getElementById("guide-next");
+  if (openBtn) openBtn.addEventListener("click", openGuide);
+  if (closeBtn) closeBtn.addEventListener("click", closeGuide);
+  if (prev) prev.addEventListener("click", guidePrev);
+  if (next) next.addEventListener("click", guideNext);
+  // Click the dark backdrop (outside the card) to close.
+  if (guideEl) guideEl.addEventListener("click", (ev) => { if (ev.target === guideEl) closeGuide(); });
+  // First visit: open it automatically.
+  let seen = false;
+  try { seen = localStorage.getItem("prowl_guide_seen") === "1"; } catch (e) {}
+  if (!seen) openGuide();
 })();
 
 // Language: apply the stored choice to the static UI and wire the two buttons.

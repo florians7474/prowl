@@ -13,6 +13,7 @@
       <span class="brand-tag" data-i18n="brand_tag">guided web security testing</span>
     </div>
     <div class="topbar-right">
+      <button id="guide-open" class="capture-open" type="button" data-i18n="guide_open">Guide</button>
       <button id="history-open" class="capture-open" type="button" data-i18n="hist_open">Analyses</button>
       <button id="capture-open" class="capture-open" type="button" data-i18n="cap_open">Live capture</button>
       <div class="lang-switch" role="group" aria-label="Language">
@@ -21,6 +22,21 @@
       </div>
     </div>
   </header>
+
+  <!-- Guide: a short step-by-step walkthrough of how Prowl works -->
+  <div id="guide" class="guide hidden" role="dialog" aria-label="Guide">
+    <div class="guide-card">
+      <button id="guide-close" class="rp-close" type="button" aria-label="Close">×</button>
+      <div class="guide-stepno" id="guide-stepno"></div>
+      <h2 class="guide-title" id="guide-title"></h2>
+      <p class="guide-body" id="guide-body"></p>
+      <div class="guide-dots" id="guide-dots"></div>
+      <div class="guide-nav">
+        <button id="guide-prev" class="guide-btn-sec" type="button" data-i18n="g_prev">Previous</button>
+        <button id="guide-next" class="guide-btn" type="button" data-i18n="g_next">Next</button>
+      </div>
+    </div>
+  </div>
 
   <!-- History: saved analyses, reopen or start fresh -->
   <aside id="history" class="history hidden" aria-label="Saved analyses">
