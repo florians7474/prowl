@@ -1199,14 +1199,106 @@ function exportReport() {
   }
   if (!body) body = `<p>${esc(t("rep_no_findings"))}</p>`;
 
+  // ---- Aggregates for the executive summary and the surface sections ----
+  const services = (lastData.server && lastData.server.services) || [];
+  const pages = (lastData.pages || []).slice().sort();
+  // Count services by their worst known-CVE severity (the full per-service CVE
+  // counts live in the services table; the embedded cves list is only a sample).
+  const cveSev = { critical: 0, high: 0, medium: 0, low: 0 };
+  for (const s of services) {
+    if (!s.cve_total) continue;
+    const k = (s.cve_severity || "").toLowerCase();
+    if (cveSev[k] !== undefined) cveSev[k]++;
+  }
+  let present = 0, notPresent = 0, inconclusive = 0;
+  const sessions = [];
+  for (const key in TEST_RESULTS) {
+    const d = (TEST_RESULTS[key] || {}).data || {};
+    if (d.verdict === "present") present++;
+    else if (d.verdict === "not_present") notPresent++;
+    else if (d.verdict === "inconclusive") inconclusive++;
+    if (d.session) sessions.push(d.session);
+  }
+
+  const tile = (n, lab) => `<div class="tile"><div class="tnum">${esc(n)}</div><div class="tlab">${esc(lab)}</div></div>`;
+  const cveTotal = cveSev.critical + cveSev.high + cveSev.medium + cveSev.low;
+  let sevRow = "";
+  if (cveTotal) {
+    sevRow = `<div class="srow"><span class="slab">${esc(t("rep_cve_known"))}:</span>`;
+    for (const k of ["critical", "high", "medium", "low"]) {
+      if (cveSev[k]) sevRow += ` <span class="sev sev-${k}">${cveSev[k]} ${esc(t("sev_" + k))}</span>`;
+    }
+    sevRow += `</div>`;
+  }
+  let outRow = "";
+  if (present + notPresent + inconclusive) {
+    outRow = `<div class="srow"><span class="slab">${esc(t("rep_outcomes"))}:</span>`;
+    if (present) outRow += ` <span class="pill p-present">${present} ${esc(verdictLabel("present"))}</span>`;
+    if (notPresent) outRow += ` <span class="pill p-not">${notPresent} ${esc(verdictLabel("not_present"))}</span>`;
+    if (inconclusive) outRow += ` <span class="pill p-inc">${inconclusive} ${esc(verdictLabel("inconclusive"))}</span>`;
+    outRow += `</div>`;
+  }
+  const exec = `<section class="exec"><div class="tiles">`
+    + tile(lastData.stats.findings, t("rep_doors"))
+    + tile(pages.length, t("rep_pages"))
+    + tile(services.length, t("rep_services"))
+    + tile(sessions.length, t("rep_sessions_k"))
+    + `</div>${sevRow}${outRow}</section>`;
+
+  // ---- Exploitation and credential sessions obtained ----
+  let sessHtml = `<h2>${esc(t("rep_sessions_h"))}</h2>`;
+  if (sessions.length) {
+    for (const s of sessions) {
+      const who = (s.user ? esc(s.user) + "@" : "") + esc(s.host || "") + (s.port ? ":" + esc(s.port) : "");
+      sessHtml += `<div class="sess"><strong>${esc(s.access || s.type || t("rep_session_shell"))}</strong>`
+        + ` — <span class="mono">${who}</span>${s.module ? ` &middot; <span class="mono">${esc(s.module)}</span>` : ""}</div>`;
+    }
+  } else {
+    sessHtml += `<p class="muted">${esc(t("rep_sessions_none"))}</p>`;
+  }
+
+  // ---- Analyzed surface: server services (nmap) then the site map ----
+  let surface = `<h2>${esc(t("rep_surface_h"))}</h2>`;
+  if (services.length) {
+    surface += `<h3>${esc(t("rep_server_h"))}</h3><table class="svc"><thead><tr>`
+      + `<th>${esc(t("rep_col_port"))}</th><th>${esc(t("rep_col_service"))}</th>`
+      + `<th>${esc(t("rep_col_product"))}</th><th>${esc(t("rep_col_version"))}</th><th>${esc(t("rep_col_cves"))}</th></tr></thead><tbody>`;
+    for (const s of services) {
+      const cves = s.cve_total ? `${s.cve_total}${s.cve_severity ? ` <span class="sev sev-${esc((s.cve_severity || "").toLowerCase())}">${esc(t("sev_" + (s.cve_severity || "").toLowerCase()))}</span>` : ""}` : "&mdash;";
+      surface += `<tr><td class="mono">${esc(s.port)}/${esc(s.proto || "tcp")}</td><td>${esc(s.service || "")}</td>`
+        + `<td>${esc(s.product || "—")}</td><td class="mono">${esc(s.version || "—")}</td><td>${cves}</td></tr>`;
+    }
+    surface += `</tbody></table>`;
+  }
+  surface += `<h3>${esc(t("rep_sitemap_h"))}</h3><div class="sub">${esc(t("rep_sitemap_sub", pages.length))}</div>`;
+  if (pages.length) {
+    surface += `<ul class="pages">` + pages.map((p) => `<li>${esc(p)}</li>`).join("") + `</ul>`;
+  }
+
+  // ---- Discovery trail ----
+  const toolsUsed = (lastData.stats.tools_used || []).join(", ") || "—";
+  const trail = `<h2>${esc(t("rep_trail_h"))}</h2>`
+    + `<div class="meta"><b>${esc(t("rep_trail_tools"))}:</b> ${esc(toolsUsed)}</div>`
+    + `<div class="meta"><b>${esc(t("rep_trail_noise"))}:</b> ${esc(t("noise_" + lastData.stats.analysis_noise))}</div>`
+    + `<div class="meta"><b>${esc(t("rep_trail_fetched"))}:</b> ${esc(lastData.stats.pages_fetched)}</div>`;
+
   const html = `<!doctype html><html lang="${LANG}"><head><meta charset="utf-8">
 <title>${esc(t("rep_doc_title"))} — ${esc(url)}</title>
 <style>
 :root{--ink:#1b2127;--muted:#697582;--line:#e3e7ec;--accent:#9a3412;--red:#b91c1c;--green:#166534;--amber:#a16207}
-*{box-sizing:border-box}body{font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:var(--ink);max-width:860px;margin:0 auto;padding:40px 24px;line-height:1.5}
+*{box-sizing:border-box}body{font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:var(--ink);max-width:880px;margin:0 auto;padding:40px 24px;line-height:1.5}
 h1{color:var(--accent);margin:0 0 4px}h2{border-bottom:2px solid var(--line);padding-bottom:6px;margin-top:34px;font-size:18px}
+h3{font-size:14px;margin:20px 0 8px;color:#44505c}
 .meta{color:var(--muted);font-size:14px;margin-bottom:6px}.meta b{color:var(--ink)}
 .tech{display:inline-block;border:1px solid var(--line);border-radius:999px;padding:2px 10px;margin:3px 4px 0 0;font-size:12px}
+.mono{font-family:ui-monospace,Consolas,monospace;font-size:12px}
+.exec{margin-top:16px}
+.tiles{display:flex;gap:10px;flex-wrap:wrap}
+.tile{flex:1;min-width:120px;border:1px solid var(--line);border-radius:10px;padding:12px 14px;background:#f8fafb}
+.tnum{font-size:26px;font-weight:700;color:var(--accent)}.tlab{font-size:12px;color:var(--muted)}
+.srow{margin-top:12px;font-size:13px}.slab{color:var(--muted);margin-right:4px}
+.pill{display:inline-block;border-radius:999px;padding:1px 9px;font-size:12px;font-weight:600;margin:2px 3px 0 0;border:1px solid var(--line)}
+.p-present{color:var(--red);border-color:var(--red);background:#fdf0f0}.p-not{color:var(--green);border-color:var(--green);background:#f0faf2}.p-inc{color:var(--amber);border-color:var(--amber);background:#fdf8ec}
 .finding{border:1px solid var(--line);border-radius:8px;padding:12px 14px;margin:12px 0}
 .f-title{font-weight:600}.f-entry{font-family:ui-monospace,Consolas,monospace;font-size:12px;color:var(--muted);margin:2px 0 6px;word-break:break-all}
 .f-desc{font-size:13px;color:#44505c}
@@ -1220,15 +1312,30 @@ h1{color:var(--accent);margin:0 0 4px}h2{border-bottom:2px solid var(--line);pad
 .sev{font-size:10px;font-weight:700;text-transform:uppercase;border:1px solid;border-radius:999px;padding:1px 7px}
 .sev-critical{color:#fff;background:var(--red);border-color:var(--red)}.sev-high{color:var(--red);border-color:var(--red)}
 .sev-medium{color:#b5651d;border-color:#b5651d}.sev-low{color:var(--amber);border-color:var(--amber)}.sev-info{color:var(--muted);border-color:var(--line)}
+.sess{border-left:3px solid var(--accent);background:#fdf2ec;padding:7px 11px;margin-top:8px;border-radius:6px;font-size:13px}
+.svc{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:4px}
+.svc th{text-align:left;border-bottom:2px solid var(--line);padding:5px 8px;color:var(--muted)}
+.svc td{border-bottom:1px solid var(--line);padding:5px 8px;vertical-align:top}
+.sub{font-size:12px;color:var(--muted);margin-bottom:6px}
+.pages{columns:2;column-gap:28px;list-style:none;padding:0;margin:0;font-family:ui-monospace,Consolas,monospace;font-size:11.5px}
+.pages li{break-inside:avoid;color:#44505c;margin:1px 0;word-break:break-all}
+.muted{color:var(--muted);font-size:13px}
+.printbtn{position:fixed;top:16px;right:16px;background:var(--accent);color:#fff;border:0;border-radius:8px;padding:9px 16px;font-size:13px;font-weight:600;cursor:pointer}
 footer{margin-top:34px;border-top:1px solid var(--line);padding-top:12px;color:var(--muted);font-size:12px}
-@media print{body{padding:0}.finding{break-inside:avoid}}
+@media print{body{padding:0}.finding,.sess,.tile,.svc tr{break-inside:avoid}.printbtn{display:none}.pages{columns:2}}
 </style></head><body>
+<button class="printbtn" onclick="window.print()">${esc(t("rep_print"))}</button>
 <h1>${esc(t("rep_doc_title"))}</h1>
 <div class="meta"><b>${esc(t("rep_target"))}:</b> ${esc(url)}</div>
-<div class="meta"><b>${esc(t("rep_generated"))}:</b> ${esc(when)} &middot; ${esc(lastData.stats.findings)} ${esc(t("meta_findings"))}</div>
+<div class="meta"><b>${esc(t("rep_generated"))}:</b> ${esc(when)}</div>
 <div class="meta"><b>${esc(t("rep_tech"))}:</b></div><div>${techChips}</div>
-<h2 style="border:0;margin-top:26px">${esc(t("rep_findings_h"))}</h2>
+<h2 style="border:0;margin-top:26px">${esc(t("rep_summary_h"))}</h2>
+${exec}
+<h2>${esc(t("rep_findings_h"))}</h2>
 ${body}
+${sessHtml}
+${surface}
+${trail}
 <footer>${esc(t("rep_footer"))}</footer>
 </body></html>`;
 
