@@ -1173,6 +1173,11 @@ body {
   padding: 10px 16px; border-bottom: 1px solid var(--border); background: var(--panel);
 }
 .rep-modal-title { font-weight: 600; color: var(--text); }
+.rep-back-btn {
+  background: var(--accent-soft); color: var(--accent); border: 1px solid var(--accent);
+  border-radius: var(--radius); padding: 8px 14px; font: inherit; font-weight: 600; cursor: pointer;
+}
+.rep-back-btn:hover { background: #fbe6db; }
 .rep-modal-actions { display: flex; align-items: center; gap: 12px; }
 .rep-print-btn {
   background: var(--accent); color: #fff; border: 0; border-radius: var(--radius);

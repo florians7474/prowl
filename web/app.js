@@ -1379,16 +1379,25 @@ ${trail}
   if (modal) modal.classList.remove("hidden");
 }
 
+function closeReport() {
+  const m = document.getElementById("report");
+  if (m) m.classList.add("hidden");
+}
+
 (function initReport() {
   const printBtn = document.getElementById("report-print");
-  const closeBtn = document.getElementById("report-close");
   const frame = document.getElementById("report-frame");
   if (printBtn) printBtn.addEventListener("click", () => {
     if (frame && frame.contentWindow) { frame.contentWindow.focus(); frame.contentWindow.print(); }
   });
-  if (closeBtn) closeBtn.addEventListener("click", () => {
+  for (const id of ["report-back", "report-close"]) {
+    const b = document.getElementById(id);
+    if (b) b.addEventListener("click", closeReport);
+  }
+  // Escape returns to Prowl.
+  document.addEventListener("keydown", (e) => {
     const m = document.getElementById("report");
-    if (m) m.classList.add("hidden");
+    if (e.key === "Escape" && m && !m.classList.contains("hidden")) closeReport();
   });
 })();
 
