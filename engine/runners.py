@@ -27,7 +27,8 @@ from urllib.parse import urlparse, parse_qs, urlencode, urlunparse, urljoin
 import requests
 
 from tools import (which, _run, nuclei_replay, nuclei_tags, msf_search,
-                   msf_enabled, modules_for_cve, modules_for_tech, modules_for_service)
+                   msf_enabled, modules_for_cve, modules_for_tech, modules_for_service,
+                   login_module_for)
 import msfrpc
 
 UA = "Prowl/0.1 (+security-testing)"
@@ -2641,12 +2642,98 @@ def cve_exploit(url, probe=None):
                  "probe": {"launch": True, "module": chosen}})
 
 
+def cred_test(url, probe=None):
+    """Test an authentication service for weak or default credentials, guided in two clicks:
+    (1) show which login scanner Prowl will run and ask to confirm; (2) on the loudest
+    confirmation, run the scanner over RPC with the built-in weak-credential list. On success
+    it reports the valid credentials, and where the login opens a session (SSH, Telnet) it
+    hands back the same interactive terminal as the exploit step."""
+    probe = probe or {}
+    lang = probe.get("_lang", "en")
+    host = probe.get("host")
+    port = probe.get("port")
+    product = probe.get("product", "")
+    service = probe.get("service", "")
+
+    if not msf_enabled():
+        return _result(
+            "unsupported",
+            L(lang, "Metasploit is not available in this engine, so Prowl can't test credentials here.",
+              "Metasploit n'est pas disponible dans ce moteur, Prowl ne peut donc pas tester les identifiants ici."),
+            severity="High")
+    if not host:
+        return _result("inconclusive", L(lang, "No target host for this service.",
+                                         "Pas d'hôte cible pour ce service."))
+
+    module = login_module_for(service, port, product)
+    if not module:
+        return _result(
+            "unsupported",
+            L(lang, f"This service ({service or product}) is not one Prowl tests credentials on.",
+              f"Ce service ({service or product}) n'est pas un service dont Prowl teste les identifiants."))
+
+    # Phase 2: the user confirmed — run the login scanner over RPC.
+    if probe.get("launch"):
+        if not msfrpc.available():
+            return _result(
+                "inconclusive",
+                L(lang,
+                  "Metasploit is still starting inside the container. Wait about 30 seconds and click again.",
+                  "Metasploit démarre encore dans le conteneur. Attends une trentaine de secondes puis reclique."))
+        res = msfrpc.run_login(module, host, port)
+        creds = res.get("creds") or []
+        if creds:
+            listing = "\n".join(f"{u}:{p}" if p else f"{u}:(blank)" for u, p in creds)
+            sid = res.get("session_id")
+            kw = {}
+            if sid:
+                kw["session"] = {"id": sid, "type": res.get("session_type", ""),
+                                 "host": host, "port": port, "module": module}
+            return _result(
+                "present",
+                L(lang,
+                  f"Weak credentials found on {host}:{port}. Valid logins: {listing.replace(chr(10), ', ')}."
+                  + (" A session is open below, type commands in it." if sid else ""),
+                  f"Identifiants faibles trouvés sur {host}:{port}. Connexions valides : {listing.replace(chr(10), ', ')}."
+                  + (" Une session est ouverte ci-dessous, tape des commandes dedans." if sid else "")),
+                listing, severity="Critical",
+                impact=L(lang,
+                         "Anyone can log in to this service with a well-known default password, a direct way in.",
+                         "N'importe qui peut se connecter à ce service avec un mot de passe par défaut connu, une entrée directe."),
+                fix=L(lang, "Change these credentials now and forbid default or weak passwords.",
+                      "Change ces identifiants maintenant et interdis les mots de passe par défaut ou faibles."),
+                **kw)
+        return _result(
+            "not_present",
+            L(lang,
+              f"No weak credentials from the built-in list worked on {host}:{port}.",
+              f"Aucun identifiant faible de la liste intégrée n'a fonctionné sur {host}:{port}."),
+            (res.get("output", ""))[:2000])
+
+    # Phase 1: show the scanner and ask to confirm. Nothing is launched here.
+    return _result(
+        "info",
+        L(lang,
+          f"Prowl will try a short list of common weak and default credentials against {host}:{port} "
+          f"with {module}. Click Launch to run it. This is a loud, brute-force step, only on an authorized target.",
+          f"Prowl va essayer une courte liste d'identifiants faibles et par défaut connus contre {host}:{port} "
+          f"avec {module}. Clique sur Lancer pour l'exécuter. C'est une étape bruyante de brute force, uniquement sur une cible autorisée."),
+        severity="High",
+        explain=L(lang,
+                  "If a login works and the service gives a shell (SSH, Telnet), Prowl opens a live terminal on it here.",
+                  "Si une connexion fonctionne et que le service donne un shell (SSH, Telnet), Prowl ouvre un terminal en direct dessus ici."),
+        confirm={"attack": "cred_test",
+                 "label_en": "Launch credential test", "label_fr": "Lancer le test d'identifiants",
+                 "probe": {"launch": True}})
+
+
 # ---- dispatch ----
 
 RUNNERS = {
     ("query_param", "reflection_check"): reflection_check,
     ("service_cve", "cve_confirm"): cve_confirm,
     ("service_cve", "cve_exploit"): cve_exploit,
+    ("service_cve", "cred_test"): cred_test,
     ("query_param", "xss_param"): xss_param,
     ("query_param", "sqli_param"): sqli_param,
     ("admin_endpoint", "exposure_check"): exposure_check,
@@ -2701,6 +2788,7 @@ def runnable_now():
         ("login_form", "brute_force"),
         # Always clickable: when Metasploit is absent the runner says so.
         ("service_cve", "cve_exploit"),
+        ("service_cve", "cred_test"),
     ]
     if which("sqlmap"):
         caps += [

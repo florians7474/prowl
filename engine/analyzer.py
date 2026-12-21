@@ -37,8 +37,21 @@ from tools import (
     nmap_scan,
     modules_for_service,
     has_shell_exploit,
+    has_login_scanner,
     available as tools_available,
 )
+
+
+def _service_attacks(cve_ids, product, version, service, port):
+    """Compose the checklist for a service finding: the Metasploit exploit step only when a
+    module can open a shell, and the credential test only when it is an authentication
+    service, so a service is never offered an action Prowl cannot carry out on it."""
+    wanted = set()
+    if has_shell_exploit(cve_ids, product, version, service, port):
+        wanted.add("cve_exploit")
+    if has_login_scanner(service, port, product):
+        wanted.add("cred_test")
+    return [a for a in _attacks_for("service_cve") if a.get("id") in wanted]
 
 CATALOG_DIR = Path(__file__).resolve().parent.parent / "catalog"
 USER_AGENT = "Prowl/0.1 (+security-testing)"
@@ -692,11 +705,10 @@ def _service_cve_finding(service, product, version, host, port, target, findings
         f"{c.get('id')} ({c.get('severity','?')} {c.get('score','')}) {c.get('summary','')}"
         for c in top)
     cve_ids = [c.get("id") for c in top if c.get("id")]
-    # Only offer the Metasploit exploit step when a module can actually open a shell on
-    # this service. Otherwise the finding is informational (known CVEs to review), with no
-    # exploit step, so Prowl never proposes exploitation it cannot carry out.
-    exploit_attacks = (_attacks_for("service_cve")
-                       if has_shell_exploit(cve_ids, product, version, service, port) else [])
+    # Offer only the actions Prowl can carry out on this service: the exploit step when a
+    # module opens a shell, the credential test when it is an authentication service. A
+    # service with neither stays an informational finding (known CVEs to review).
+    exploit_attacks = _service_attacks(cve_ids, product, version, service, port)
     findings.append(Finding(
         type="service_cve", owasp="A06",
         title=f"{service} {vnum}: {res['total']} known CVE(s)",
@@ -751,32 +763,37 @@ def _nmap_services(host, mode, scheme, findings):
             item["cve_total"] = cve["total"]
             item["cve_severity"] = cve["severity"]
             item["cves"] = cve["top"]
-        # Fallback: when the version yields no CVE finding but the open service maps to a
-        # known exploit module, the service is still a real target. File an A06 finding
-        # with the same exploit checklist, keyed by the service itself.
-        elif not is_web and any(m.startswith("exploit/")
-                                for m in modules_for_service(name, port, s.get("product", ""))):
-            svc = s.get("service", "service")
-            ver = (" ".join(x for x in (s.get("product"), s.get("version")) if x)).strip()
-            findings.append(Finding(
-                type="service_cve", owasp="A06",
-                title=f"{svc} on port {port}: a known exploit module exists",
-                title_fr=f"{svc} sur le port {port} : un module d'exploit connu existe",
-                entry_point=f"{host}:{port}",
-                description=f"{ver or svc} on port {port} maps to a known Metasploit module by service. No CVE was matched on the version, but the service is still worth testing.",
-                description_fr=f"{ver or svc} sur le port {port} correspond à un module Metasploit connu par service. Aucune CVE n'a été associée à la version, mais le service reste à tester.",
-                evidence=ver,
-                probe={
-                    "target": cve_target,
-                    "host": host,
-                    "port": port,
-                    "service": name,
-                    "product": s.get("product", ""),
-                    "version": s.get("version", ""),
-                    "cve_ids": [],
-                },
-                attacks=_attacks_for("service_cve"),
-            ))
+        # Fallback: when the version yields no CVE finding but the open service can still be
+        # acted on, file an A06 finding keyed by the service itself. "Acted on" means Prowl
+        # has a shell exploit for it, or it is an authentication service it can test
+        # credentials on, so the finding always carries at least one real action.
+        else:
+            svc_attacks = _service_attacks([], s.get("product", ""), s.get("version", ""), name, port)
+            if not is_web and svc_attacks:
+                svc = s.get("service", "service")
+                ver = (" ".join(x for x in (s.get("product"), s.get("version")) if x)).strip()
+                has_exploit = any(a.get("id") == "cve_exploit" for a in svc_attacks)
+                kind_en = "a known exploit module exists" if has_exploit else "an authentication service to test"
+                kind_fr = "un module d'exploit connu existe" if has_exploit else "un service d'authentification à tester"
+                findings.append(Finding(
+                    type="service_cve", owasp="A06",
+                    title=f"{svc} on port {port}: {kind_en}",
+                    title_fr=f"{svc} sur le port {port} : {kind_fr}",
+                    entry_point=f"{host}:{port}",
+                    description=f"{ver or svc} on port {port} can be tested directly. No CVE was matched on the version, but the service is still a real target.",
+                    description_fr=f"{ver or svc} sur le port {port} peut être testé directement. Aucune CVE n'a été associée à la version, mais le service reste une vraie cible.",
+                    evidence=ver,
+                    probe={
+                        "target": cve_target,
+                        "host": host,
+                        "port": port,
+                        "service": name,
+                        "product": s.get("product", ""),
+                        "version": s.get("version", ""),
+                        "cve_ids": [],
+                    },
+                    attacks=svc_attacks,
+                ))
         if sens and not is_web:
             item["sensitive"] = True
             item["note"], item["note_fr"] = sens

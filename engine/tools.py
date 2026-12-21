@@ -445,6 +445,47 @@ def has_shell_exploit(cve_ids=None, product="", version="", service="", port="")
     return any(m.startswith("exploit/") for m in mods)
 
 
+# ---- weak-credential testing: which authentication service maps to which login scanner ----
+# The counterpart to the exploit step for services that are reached by weak or default
+# credentials rather than a shell exploit. Keyed by service name first, then by port.
+_LOGIN_BY_SERVICE = {
+    "ssh": "auxiliary/scanner/ssh/ssh_login",
+    "ftp": "auxiliary/scanner/ftp/ftp_login",
+    "telnet": "auxiliary/scanner/telnet/telnet_login",
+    "mysql": "auxiliary/scanner/mysql/mysql_login",
+    "postgresql": "auxiliary/scanner/postgres/postgres_login",
+    "postgres": "auxiliary/scanner/postgres/postgres_login",
+    "smb": "auxiliary/scanner/smb/smb_login",
+    "netbios-ssn": "auxiliary/scanner/smb/smb_login",
+    "microsoft-ds": "auxiliary/scanner/smb/smb_login",
+    "vnc": "auxiliary/scanner/vnc/vnc_login",
+}
+_LOGIN_BY_PORT = {
+    "22": "auxiliary/scanner/ssh/ssh_login",
+    "21": "auxiliary/scanner/ftp/ftp_login",
+    "23": "auxiliary/scanner/telnet/telnet_login",
+    "3306": "auxiliary/scanner/mysql/mysql_login",
+    "5432": "auxiliary/scanner/postgres/postgres_login",
+    "139": "auxiliary/scanner/smb/smb_login",
+    "445": "auxiliary/scanner/smb/smb_login",
+    "5900": "auxiliary/scanner/vnc/vnc_login",
+}
+
+
+def login_module_for(service="", port="", product=""):
+    """The Metasploit login scanner that fits an authentication service, by service name
+    then by port, or None when the service is not one we test credentials on."""
+    for key in (str(service or "").lower(), str(product or "").lower()):
+        if key in _LOGIN_BY_SERVICE:
+            return _LOGIN_BY_SERVICE[key]
+    return _LOGIN_BY_PORT.get(str(port or ""))
+
+
+def has_login_scanner(service="", port="", product=""):
+    """Whether this service is an authentication service Prowl can test credentials on."""
+    return login_module_for(service, port, product) is not None
+
+
 # ---- feroxbuster (recursive content discovery) and arjun (hidden parameters) ----
 # These power the "noisy" discovery tier: they actively brute-force paths and
 # parameters, so they are opt-in and kept tightly bounded (short wordlist, capped

@@ -212,6 +212,13 @@
   ],
   "service_cve": [
     {
+      "id": "cred_test",
+      "name": "Test credentials",
+      "noise": "noisy",
+      "explanation": "Try a short built-in list of common weak and default credentials against the authentication service through its Metasploit login scanner, with an explicit confirmation before launch. On success it reports the valid logins and, where the service gives a shell, opens a terminal.",
+      "status": "planned"
+    },
+    {
       "id": "cve_exploit",
       "name": "Exploit with Metasploit",
       "noise": "noisy",
