@@ -212,17 +212,10 @@
   ],
   "service_cve": [
     {
-      "id": "cve_confirm",
-      "name": "Confirm the vulnerability",
-      "noise": "moderate",
-      "explanation": "Run the nuclei detection template for each known CVE against the live service to check whether it is actually affected, not just version-matched.",
-      "status": "planned"
-    },
-    {
       "id": "cve_exploit",
       "name": "Exploit with Metasploit",
       "noise": "noisy",
-      "explanation": "Map a confirmed CVE to its Metasploit module and run it against the authorized target, with an explicit confirmation before anything is launched.",
+      "explanation": "Map the service to its Metasploit module and, on an explicit confirmation, launch it against the authorized target to open a shell. If no module opens a shell on this service, Prowl says so and launches nothing.",
       "status": "planned"
     }
   ],

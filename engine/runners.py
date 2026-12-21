@@ -2712,7 +2712,7 @@ def runnable_now():
             ("login_form", "sqli_prove"),
         ]
     if which("nuclei"):
-        caps += [("nuclei", "nuclei_replay"), ("service_cve", "cve_confirm")]
+        caps += [("nuclei", "nuclei_replay")]
     return caps
 
 
