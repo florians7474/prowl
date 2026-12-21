@@ -66,7 +66,7 @@ function setLang(lang) {
   if (window.__refreshAuthState) window.__refreshAuthState();
   if (!document.getElementById("repeater").classList.contains("hidden")) renderRepeaterExamples();
   if (typeof CAP_OPEN !== "undefined" && CAP_OPEN) applyCaptureState();
-  if (guideEl && !guideEl.classList.contains("hidden")) renderGuideStep();
+  if (tourActive) renderTourStep();
   if (historyEl && !historyEl.classList.contains("hidden")) loadHistory();
 }
 
@@ -1408,6 +1408,8 @@ function renderAnalysis(url, data, focusView = true) {
   setupSitemap(data);
   renderServer(data);
   if (focusView) showView("owasp");
+  // If the walkthrough is waiting on the Analyse step, advance to the results.
+  if (typeof tourOnAnalysis === "function") tourOnAnalysis();
 }
 
 // Clear the view back to an empty home: used on first load and by "New analysis".
@@ -1512,71 +1514,129 @@ async function deleteAnalysis(id, url) {
   if (newBtn) newBtn.addEventListener("click", () => { clearHome(); toggleHistory(false); if (input) input.focus(); });
 })();
 
-// ---- Guide: a short step-by-step walkthrough, shown on first visit ----
-const GUIDE_STEPS = ["g1", "g2", "g3", "g4", "g5"];
-let guideIdx = 0;
+// ---- Guide: an interactive walkthrough that points at the real interface ----
+// Each step highlights a real element and the callout is placed next to it.
+// The Analyse step waits for a real analysis to finish before moving on.
+const TOUR = [
+  { sel: "#target-url", key: "g1" },
+  { sel: "#analyze-btn", key: "g2", waitAnalysis: true },
+  { sel: "#tiles", key: "g3" },
+  { sel: ".legend", key: "g4" },
+  { sel: null, key: "g5" },
+];
+let tourIdx = 0;
+let tourActive = false;
 const guideEl = document.getElementById("guide");
+const calloutEl = document.getElementById("tour-callout");
+let tourSpot = null;
 
-function renderGuideStep() {
-  const total = GUIDE_STEPS.length;
-  const k = GUIDE_STEPS[guideIdx];
+function clearSpot() {
+  if (tourSpot) { tourSpot.classList.remove("guide-spot"); tourSpot = null; }
+}
+
+function positionCallout(target) {
+  if (!calloutEl) return;
+  const cw = calloutEl.offsetWidth, ch = calloutEl.offsetHeight;
+  if (!target) {
+    calloutEl.style.left = Math.max(10, (window.innerWidth - cw) / 2) + "px";
+    calloutEl.style.top = Math.max(10, (window.innerHeight - ch) / 2) + "px";
+    return;
+  }
+  const r = target.getBoundingClientRect();
+  let top = r.bottom + 14;
+  if (top + ch > window.innerHeight - 12) {
+    const above = r.top - ch - 14;
+    top = above > 12 ? above : Math.max(12, (window.innerHeight - ch) / 2);
+  }
+  const left = Math.min(Math.max(12, r.left), window.innerWidth - cw - 12);
+  calloutEl.style.top = top + "px";
+  calloutEl.style.left = left + "px";
+}
+
+function renderTourStep() {
+  const total = TOUR.length;
+  const step = TOUR[tourIdx];
   const no = document.getElementById("guide-stepno");
   const title = document.getElementById("guide-title");
   const body = document.getElementById("guide-body");
   const dots = document.getElementById("guide-dots");
   const prev = document.getElementById("guide-prev");
   const next = document.getElementById("guide-next");
-  if (no) no.textContent = t("g_step", guideIdx + 1, total);
-  if (title) title.textContent = t(k + "_title");
-  if (body) body.textContent = t(k + "_body");
-  if (prev) prev.disabled = guideIdx === 0;
-  if (next) next.textContent = guideIdx === total - 1 ? t("g_start") : t("g_next");
+  if (no) no.textContent = t("g_step", tourIdx + 1, total);
+  if (title) title.textContent = t(step.key + "_title");
+  if (body) body.textContent = t(step.key + "_body");
+  if (prev) prev.disabled = tourIdx === 0;
+  if (next) next.textContent = tourIdx === total - 1 ? t("g_start") : t("g_next");
   if (dots) {
     dots.innerHTML = "";
-    for (let i = 0; i < total; i++) {
-      dots.appendChild(el("span", "guide-dot" + (i === guideIdx ? " on" : "")));
-    }
+    for (let i = 0; i < total; i++) dots.appendChild(el("span", "guide-dot" + (i === tourIdx ? " on" : "")));
   }
+  clearSpot();
+  const target = step.sel ? document.querySelector(step.sel) : null;
+  const visible = target && target.offsetParent !== null;
+  if (visible) {
+    tourSpot = target;
+    target.classList.add("guide-spot");
+    target.scrollIntoView({ block: "center", behavior: "smooth" });
+  }
+  // Let scroll and fonts settle before measuring, then place the callout.
+  requestAnimationFrame(() => requestAnimationFrame(() => positionCallout(visible ? target : null)));
 }
 
-function openGuide() {
-  guideIdx = 0;
-  renderGuideStep();
+function openTour() {
+  tourIdx = 0;
+  tourActive = true;
   if (guideEl) guideEl.classList.remove("hidden");
+  renderTourStep();
 }
 
-function closeGuide() {
+function closeTour() {
+  tourActive = false;
+  clearSpot();
   if (guideEl) guideEl.classList.add("hidden");
-  try { localStorage.setItem("prowl_guide_seen", "1"); } catch (e) {}
+  try { localStorage.setItem("prowl_tour_seen", "1"); } catch (e) {}
 }
 
-function guideNext() {
-  if (guideIdx >= GUIDE_STEPS.length - 1) { closeGuide(); return; }
-  guideIdx++;
-  renderGuideStep();
+function tourNext() {
+  if (tourIdx >= TOUR.length - 1) { closeTour(); return; }
+  tourIdx++;
+  renderTourStep();
 }
 
-function guidePrev() {
-  if (guideIdx <= 0) return;
-  guideIdx--;
-  renderGuideStep();
+function tourPrev() {
+  if (tourIdx <= 0) return;
+  tourIdx--;
+  renderTourStep();
 }
 
-(function initGuide() {
+// Called right after an analysis renders: if the tour is waiting on the Analyse
+// step, move it on to the results now that they exist on screen.
+function tourOnAnalysis() {
+  if (tourActive && TOUR[tourIdx] && TOUR[tourIdx].waitAnalysis) tourNext();
+}
+
+function tourReposition() {
+  if (!tourActive) return;
+  const step = TOUR[tourIdx];
+  const target = step && step.sel ? document.querySelector(step.sel) : null;
+  positionCallout(target && target.offsetParent !== null ? target : null);
+}
+
+(function initTour() {
   const openBtn = document.getElementById("guide-open");
   const closeBtn = document.getElementById("guide-close");
   const prev = document.getElementById("guide-prev");
   const next = document.getElementById("guide-next");
-  if (openBtn) openBtn.addEventListener("click", openGuide);
-  if (closeBtn) closeBtn.addEventListener("click", closeGuide);
-  if (prev) prev.addEventListener("click", guidePrev);
-  if (next) next.addEventListener("click", guideNext);
-  // Click the dark backdrop (outside the card) to close.
-  if (guideEl) guideEl.addEventListener("click", (ev) => { if (ev.target === guideEl) closeGuide(); });
-  // First visit: open it automatically.
+  if (openBtn) openBtn.addEventListener("click", openTour);
+  if (closeBtn) closeBtn.addEventListener("click", closeTour);
+  if (prev) prev.addEventListener("click", tourPrev);
+  if (next) next.addEventListener("click", tourNext);
+  window.addEventListener("resize", tourReposition);
+  window.addEventListener("scroll", tourReposition, true);
+  // First visit: start it automatically.
   let seen = false;
-  try { seen = localStorage.getItem("prowl_guide_seen") === "1"; } catch (e) {}
-  if (!seen) openGuide();
+  try { seen = localStorage.getItem("prowl_tour_seen") === "1"; } catch (e) {}
+  if (!seen) openTour();
 })();
 
 // Language: apply the stored choice to the static UI and wire the two buttons.

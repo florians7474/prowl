@@ -23,12 +23,14 @@
     </div>
   </header>
 
-  <!-- Guide: a short step-by-step walkthrough of how Prowl works -->
-  <div id="guide" class="guide hidden" role="dialog" aria-label="Guide">
-    <div class="guide-card">
-      <button id="guide-close" class="rp-close" type="button" aria-label="Close">×</button>
-      <div class="guide-stepno" id="guide-stepno"></div>
-      <h2 class="guide-title" id="guide-title"></h2>
+  <!-- Guide: an interactive walkthrough that points at the real interface -->
+  <div id="guide" class="tour hidden" role="dialog" aria-label="Guide">
+    <div class="tour-callout" id="tour-callout">
+      <div class="tour-top">
+        <span class="guide-stepno" id="guide-stepno"></span>
+        <button id="guide-close" class="tour-skip" type="button" data-i18n="g_skip">Skip</button>
+      </div>
+      <h3 class="guide-title" id="guide-title"></h3>
       <p class="guide-body" id="guide-body"></p>
       <div class="guide-dots" id="guide-dots"></div>
       <div class="guide-nav">

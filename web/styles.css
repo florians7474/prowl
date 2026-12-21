@@ -1118,41 +1118,47 @@ body {
 .wrap.home-empty #target-url { font-size: 17px; padding: 18px 20px; }
 .wrap.home-empty #analyze-btn { font-size: 17px; }
 
-/* ---- Guide: step-by-step walkthrough ---- */
-.guide {
-  position: fixed; inset: 0;
-  background: rgba(20, 24, 28, 0.45);
-  display: flex; align-items: center; justify-content: center;
-  z-index: 80; padding: 20px;
+/* ---- Guide: interactive walkthrough that points at the real interface ---- */
+.tour { position: fixed; inset: 0; z-index: 9500; pointer-events: none; }
+.tour.hidden { display: none !important; }
+.tour-callout {
+  position: absolute; pointer-events: auto;
+  width: 330px; max-width: 90vw;
+  background: var(--panel); border-radius: 14px;
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.3);
+  padding: 18px 20px 16px;
 }
-.guide.hidden { display: none !important; }
-.guide-card {
-  position: relative;
-  background: var(--panel);
-  border-radius: 16px;
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.25);
-  width: 460px; max-width: 100%;
-  padding: 30px 30px 24px;
+.tour-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+.tour-skip {
+  background: none; border: none; color: var(--muted);
+  font: inherit; font-size: 13px; cursor: pointer; padding: 2px 4px;
+}
+.tour-skip:hover { color: var(--text); text-decoration: underline; }
+/* The highlighted element: an accent ring plus a page-wide dim via one big shadow. */
+.guide-spot {
+  position: relative; z-index: 9400;
+  border-radius: var(--radius);
+  box-shadow: 0 0 0 4px var(--accent), 0 0 0 9999px rgba(15, 18, 22, 0.55);
 }
 .guide-stepno {
-  font-size: 12px; color: var(--muted); font-weight: 600;
+  font-size: 11.5px; color: var(--muted); font-weight: 600;
   letter-spacing: 0.04em; text-transform: uppercase;
 }
-.guide-title { font-size: 21px; color: var(--text); margin: 8px 0 12px; }
-.guide-body { font-size: 15px; line-height: 1.6; color: var(--text); margin: 0 0 22px; }
-.guide-dots { display: flex; gap: 7px; justify-content: center; margin-bottom: 20px; }
-.guide-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--border-strong); }
+.guide-title { font-size: 18px; color: var(--text); margin: 2px 0 8px; }
+.guide-body { font-size: 14px; line-height: 1.55; color: var(--text); margin: 0 0 16px; }
+.guide-dots { display: flex; gap: 6px; margin-bottom: 14px; }
+.guide-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--border-strong); }
 .guide-dot.on { background: var(--accent); }
 .guide-nav { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 .guide-btn {
   background: var(--accent); color: #fff; border: none;
   border-radius: var(--radius); font: inherit; font-weight: 600;
-  padding: 10px 22px; cursor: pointer;
+  padding: 9px 20px; cursor: pointer;
 }
 .guide-btn:hover { background: #7f2a0e; }
 .guide-btn-sec {
   background: none; color: var(--muted); border: 1px solid var(--border);
-  border-radius: var(--radius); font: inherit; padding: 10px 18px; cursor: pointer;
+  border-radius: var(--radius); font: inherit; padding: 9px 16px; cursor: pointer;
 }
 .guide-btn-sec:hover { color: var(--text); border-color: var(--border-strong); }
 .guide-btn-sec:disabled { opacity: 0.4; cursor: default; }
