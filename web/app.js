@@ -1391,6 +1391,8 @@ async function runAnalysis(url) {
 function renderAnalysis(url, data, focusView = true) {
   lastData = data;
   if (url && input) input.value = url;
+  const legend = document.querySelector(".legend");
+  if (legend) legend.classList.remove("hidden");
   statusEl.classList.remove("error");
   statusEl.textContent = t("done", data.stats.findings, data.stats.pages_fetched);
   renderSummary(data);
@@ -1423,7 +1425,9 @@ function clearHome() {
   const srv = document.getElementById("server-view");
   if (srv) srv.classList.add("hidden");
   const ov = document.getElementById("owasp-view");
-  if (ov) ov.classList.remove("hidden");
+  if (ov) ov.classList.add("hidden");
+  const legend = document.querySelector(".legend");
+  if (legend) legend.classList.add("hidden");
 }
 
 // ---- History: saved analyses, listed from the server ----
@@ -1612,7 +1616,11 @@ restoreDiscovery();
 // Empty home by default: load the catalog, then the history list (opening the
 // drawer when there is something to reopen). No analysis is shown until the user
 // runs one or picks one from the history.
-loadCatalog().then(() => loadHistory().then((list) => { if (list.length) toggleHistory(true); }));
+loadCatalog().then(() => {
+  // loadCatalog paints the empty OWASP skeleton; clear it so the home starts blank.
+  clearHome();
+  loadHistory().then((list) => { if (list.length) toggleHistory(true); });
+});
 loadCapabilities();
 loadIntruderAvailable();
 
