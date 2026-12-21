@@ -211,9 +211,22 @@ def run_exploit(fullname, rhost, rport="", payload=None, lport=4444, wait=45):
             "output": "; ".join(diag) + f"; no session within {wait}s"}
 
 
-def session_run(sid, cmd, wait=2.0):
-    """Run one command inside an open session and return its output. Works for both
-    command-shell and meterpreter sessions."""
+def _read_once(real_key, meterpreter):
+    try:
+        if meterpreter:
+            out = _call("session.meterpreter_read", real_key)
+        else:
+            out = _call("session.shell_read", real_key)
+    except Exception:
+        return ""
+    return out.get("data", "") if isinstance(out, dict) else ""
+
+
+def session_run(sid, cmd, wait=6.0):
+    """Run one command inside an open session and return its output. Writes the command,
+    then reads in a loop until output arrives, because a network command shell takes a
+    moment to answer and a single early read comes back empty. Works for command-shell
+    and meterpreter sessions."""
     try:
         lst = _call("session.list") or {}
     except Exception as e:
@@ -226,21 +239,26 @@ def session_run(sid, cmd, wait=2.0):
                 break
     if real_key is None:
         return {"ok": False, "error": "Session closed."}
-    stype = (meta.get("type") or "").lower()
+    meterpreter = (meta.get("type") or "").lower() == "meterpreter"
     try:
-        if stype == "meterpreter":
+        if meterpreter:
             _call("session.meterpreter_run_single", real_key, cmd)
-            time.sleep(wait)
-            out = _call("session.meterpreter_read", real_key)
         else:
-            _call("session.shell_read", real_key)  # flush pending
+            _read_once(real_key, False)  # flush anything pending (prompt, banner)
             _call("session.shell_write", real_key, cmd + "\n")
-            time.sleep(wait)
-            out = _call("session.shell_read", real_key)
     except Exception as e:
         return {"ok": False, "error": str(e)}
-    data = out.get("data", "") if isinstance(out, dict) else ""
-    return {"ok": True, "output": data}
+    # Poll for output: collect what comes, and stop once it has arrived and gone quiet.
+    buf = ""
+    end = time.time() + wait
+    while time.time() < end:
+        time.sleep(0.5)
+        chunk = _read_once(real_key, meterpreter)
+        if chunk:
+            buf += chunk
+        elif buf:
+            break
+    return {"ok": True, "output": buf}
 
 
 def session_kill(sid):
