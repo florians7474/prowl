@@ -545,7 +545,7 @@ body {
 .noise.noisy { color: var(--noisy); border-color: #f0bcbc; background: #fdf0f0; }
 
 .legend { color: var(--muted); font-size: 12.5px; margin-top: 32px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.hidden { display: none; }
+.hidden { display: none !important; }
 
 @media (max-width: 720px) {
   .tiles { grid-template-columns: repeat(5, 1fr); }
@@ -1103,3 +1103,15 @@ body {
 }
 .hist-del:hover { color: var(--noisy); border-color: var(--noisy); }
 .history-empty { color: var(--muted); font-size: 13px; line-height: 1.5; padding: 8px 2px; }
+
+/* ---- Empty home: a centered, uncluttered start screen ---- */
+.wrap.home-empty {
+  max-width: 720px;
+  min-height: calc(100vh - 140px);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding-top: 0;
+  padding-bottom: 120px;
+}
+.wrap.home-empty .target-bar { margin-bottom: 2px; }

@@ -1391,6 +1391,8 @@ async function runAnalysis(url) {
 function renderAnalysis(url, data, focusView = true) {
   lastData = data;
   if (url && input) input.value = url;
+  const wrap = document.querySelector("main.wrap");
+  if (wrap) wrap.classList.remove("home-empty");
   const legend = document.querySelector(".legend");
   if (legend) legend.classList.remove("hidden");
   statusEl.classList.remove("error");
@@ -1428,6 +1430,8 @@ function clearHome() {
   if (ov) ov.classList.add("hidden");
   const legend = document.querySelector(".legend");
   if (legend) legend.classList.add("hidden");
+  const wrap = document.querySelector("main.wrap");
+  if (wrap) wrap.classList.add("home-empty");
 }
 
 // ---- History: saved analyses, listed from the server ----
