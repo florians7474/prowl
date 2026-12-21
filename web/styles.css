@@ -1106,7 +1106,7 @@ body {
 
 /* ---- Empty home: a centered, uncluttered start screen ---- */
 .wrap.home-empty {
-  max-width: 720px;
+  max-width: 820px;
   min-height: calc(100vh - 140px);
   display: flex;
   flex-direction: column;
@@ -1115,3 +1115,5 @@ body {
   padding-bottom: 120px;
 }
 .wrap.home-empty .target-bar { margin-bottom: 2px; }
+.wrap.home-empty #target-url { font-size: 17px; padding: 18px 20px; }
+.wrap.home-empty #analyze-btn { font-size: 17px; }
