@@ -1057,3 +1057,49 @@ body {
 .cap-ihelp-list { margin: 0; padding-left: 18px; font-size: 12px; line-height: 1.6; color: var(--text); }
 .cap-ihelp-list b { color: var(--text); }
 .cap-ihelp-note { margin-top: 6px; font-size: 11.5px; color: var(--muted); }
+
+/* ---- History drawer: saved analyses ---- */
+.history {
+  position: fixed;
+  top: 0; left: 0; bottom: 0;
+  width: 300px; max-width: 86vw;
+  background: var(--panel);
+  border-right: 1px solid var(--border);
+  box-shadow: 2px 0 16px rgba(0, 0, 0, 0.06);
+  z-index: 60;
+  display: flex; flex-direction: column;
+  padding: 14px;
+  overflow-y: auto;
+}
+.history.hidden { display: none; }
+.history-head {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-bottom: 12px;
+}
+.history-title { font-weight: 600; font-size: 15px; color: var(--text); }
+.history-new {
+  width: 100%; padding: 9px 12px; margin-bottom: 14px;
+  background: var(--accent); color: #fff; border: none;
+  border-radius: var(--radius); font: inherit; font-weight: 600; cursor: pointer;
+}
+.history-new:hover { background: #7f2d10; }
+.history-list { display: flex; flex-direction: column; gap: 8px; }
+.hist-row { display: flex; align-items: stretch; gap: 6px; }
+.hist-main {
+  flex: 1; text-align: left; background: var(--panel-2);
+  border: 1px solid var(--border); border-radius: var(--radius);
+  padding: 9px 11px; cursor: pointer;
+  display: flex; flex-direction: column; gap: 3px;
+  font: inherit; color: var(--text);
+}
+.hist-main:hover { border-color: var(--accent); background: var(--accent-soft); }
+.hist-url { font-size: 13px; font-weight: 600; word-break: break-all; }
+.hist-meta { font-size: 11px; color: var(--muted); }
+.hist-del {
+  width: 30px; flex: 0 0 auto;
+  background: none; border: 1px solid var(--border);
+  border-radius: var(--radius); color: var(--muted);
+  font-size: 18px; line-height: 1; cursor: pointer;
+}
+.hist-del:hover { color: var(--noisy); border-color: var(--noisy); }
+.history-empty { color: var(--muted); font-size: 13px; line-height: 1.5; padding: 8px 2px; }

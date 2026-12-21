@@ -13,6 +13,7 @@
       <span class="brand-tag" data-i18n="brand_tag">guided web security testing</span>
     </div>
     <div class="topbar-right">
+      <button id="history-open" class="capture-open" type="button" data-i18n="hist_open">Analyses</button>
       <button id="capture-open" class="capture-open" type="button" data-i18n="cap_open">Live capture</button>
       <div class="lang-switch" role="group" aria-label="Language">
         <button class="lang-btn" data-lang="en" type="button">EN</button>
@@ -20,6 +21,17 @@
       </div>
     </div>
   </header>
+
+  <!-- History: saved analyses, reopen or start fresh -->
+  <aside id="history" class="history hidden" aria-label="Saved analyses">
+    <div class="history-head">
+      <span class="history-title" data-i18n="hist_title">Saved analyses</span>
+      <button id="history-close" class="rp-close" type="button" aria-label="Close">×</button>
+    </div>
+    <button id="history-new" class="history-new" type="button" data-i18n="hist_new">New analysis</button>
+    <div id="history-list" class="history-list"></div>
+    <div id="history-empty" class="history-empty" data-i18n="hist_empty" hidden>No saved analyses yet. Run one and it shows up here.</div>
+  </aside>
 
   <main class="wrap">
     <form id="target-form" class="target-bar" autocomplete="off">

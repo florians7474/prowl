@@ -11,6 +11,13 @@ window.PROWL_I18N = {
   en: {
     ui: {
       brand_tag: "guided web security testing",
+      hist_open: "Analyses",
+      hist_title: "Saved analyses",
+      hist_new: "New analysis",
+      hist_empty: "No saved analyses yet. Run one and it shows up here.",
+      hist_meta: (f, p) => `${f} doors · ${p} pages`,
+      hist_delete: "Delete",
+      hist_confirm: (u) => `Delete the saved analysis of ${u}?`,
       target_placeholder: "Enter a target URL or IP you are authorized to test",
       analyze: "Analyze",
       analyzing: "Analyzing…",
@@ -243,6 +250,13 @@ window.PROWL_I18N = {
   fr: {
     ui: {
       brand_tag: "test de sécurité web guidé",
+      hist_open: "Analyses",
+      hist_title: "Analyses enregistrées",
+      hist_new: "Nouvelle analyse",
+      hist_empty: "Aucune analyse enregistrée pour l'instant. Lances-en une et elle apparaîtra ici.",
+      hist_meta: (f, p) => `${f} portes · ${p} pages`,
+      hist_delete: "Supprimer",
+      hist_confirm: (u) => `Supprimer l'analyse enregistrée de ${u} ?`,
       target_placeholder: "Entre une URL ou IP que tu es autorisé à tester",
       analyze: "Analyser",
       analyzing: "Analyse…",

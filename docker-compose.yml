@@ -12,6 +12,9 @@ services:
     # nuclei templates and any state persist here across restarts.
     volumes:
       - prowl-data:/root/.config
+      # Saved analyses: the history survives restarts and image rebuilds.
+      - prowl-analyses:/data
 
 volumes:
   prowl-data:
+  prowl-analyses:

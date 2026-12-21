@@ -1370,21 +1370,12 @@ async function runAnalysis(url) {
       statusEl.textContent = data.error || t("analysis_failed");
       return;
     }
-    lastData = data;
-    statusEl.textContent = t("done", data.stats.findings, data.stats.pages_fetched);
-    renderSummary(data);
-    grouped = data.findings_by_category || grouped;
-    // Auto-open the first category that has findings.
-    selected = CATEGORY_ORDER.find((cid) => grouped[cid] && grouped[cid].findings.length) || null;
-    renderTiles();
-    renderDetail();
-    setupSitemap(data);
-    renderServer(data);
     // A fresh analysis always lands on its findings, not on whatever tab (e.g. the
     // Server view) was open when it was launched — otherwise a re-scan looks like
     // nothing happened.
-    showView("owasp");
-    try { localStorage.setItem("prowl_last_result", JSON.stringify({ url, data })); } catch (e) {}
+    renderAnalysis(url, data);
+    // It is now saved on the server; refresh the history so it shows at the top.
+    loadHistory();
   } catch (err) {
     stopScanning();
     statusEl.classList.add("error");
@@ -1395,24 +1386,121 @@ async function runAnalysis(url) {
   }
 }
 
-// Bring back the last analysis after a page refresh, so iterating on the UI
-// doesn't force a re-scan every time.
-function restoreLastResult() {
-  let saved;
-  try { saved = JSON.parse(localStorage.getItem("prowl_last_result") || "null"); } catch (e) { saved = null; }
-  if (!saved || !saved.data || !saved.data.ok) return;
-  const data = saved.data;
-  if (saved.url && !input.value) input.value = saved.url;
+// Render one analysis into the main view. Shared by a fresh analysis and by
+// reopening a saved one from the history.
+function renderAnalysis(url, data, focusView = true) {
   lastData = data;
+  if (url && input) input.value = url;
+  statusEl.classList.remove("error");
   statusEl.textContent = t("done", data.stats.findings, data.stats.pages_fetched);
   renderSummary(data);
   grouped = data.findings_by_category || grouped;
+  // Auto-open the first category that has findings.
   selected = CATEGORY_ORDER.find((cid) => grouped[cid] && grouped[cid].findings.length) || null;
   renderTiles();
   renderDetail();
   setupSitemap(data);
   renderServer(data);
+  if (focusView) showView("owasp");
 }
+
+// Clear the view back to an empty home: used on first load and by "New analysis".
+function clearHome() {
+  lastData = null;
+  selected = null;
+  if (input) input.value = "";
+  statusEl.textContent = "";
+  statusEl.classList.remove("error");
+  summaryEl.classList.add("hidden");
+  summaryEl.innerHTML = "";
+  const vs = document.getElementById("view-switch");
+  if (vs) vs.classList.add("hidden");
+  const tiles = document.getElementById("tiles");
+  if (tiles) tiles.innerHTML = "";
+  if (detailEl) { detailEl.classList.add("hidden"); detailEl.innerHTML = ""; }
+  const smv = document.getElementById("sitemap-view");
+  if (smv) smv.classList.add("hidden");
+  const srv = document.getElementById("server-view");
+  if (srv) srv.classList.add("hidden");
+  const ov = document.getElementById("owasp-view");
+  if (ov) ov.classList.remove("hidden");
+}
+
+// ---- History: saved analyses, listed from the server ----
+const historyEl = document.getElementById("history");
+
+function toggleHistory(open) {
+  if (!historyEl) return;
+  const show = open === undefined ? historyEl.classList.contains("hidden") : open;
+  historyEl.classList.toggle("hidden", !show);
+}
+
+async function loadHistory() {
+  let list = [];
+  try {
+    const res = await fetch("/api/analyses");
+    list = (await res.json()).analyses || [];
+  } catch (e) { list = []; }
+  renderHistory(list);
+  return list;
+}
+
+function renderHistory(list) {
+  const wrap = document.getElementById("history-list");
+  const empty = document.getElementById("history-empty");
+  if (!wrap) return;
+  wrap.innerHTML = "";
+  if (empty) empty.hidden = list.length > 0;
+  for (const m of list) {
+    const row = el("div", "hist-row");
+    const main = el("button", "hist-main");
+    main.type = "button";
+    main.appendChild(el("span", "hist-url", m.url || m.host || "—"));
+    let when = "";
+    try { when = new Date(m.created_at).toLocaleString(LANG, { dateStyle: "medium", timeStyle: "short" }); } catch (e) {}
+    main.appendChild(el("span", "hist-meta", `${when} · ${t("hist_meta", m.findings || 0, m.pages || 0)}`));
+    main.addEventListener("click", () => openAnalysis(m.id));
+    row.appendChild(main);
+    const del = el("button", "hist-del");
+    del.type = "button";
+    del.textContent = "×";
+    del.title = t("hist_delete");
+    del.setAttribute("aria-label", t("hist_delete"));
+    del.addEventListener("click", (ev) => { ev.stopPropagation(); deleteAnalysis(m.id, m.url); });
+    row.appendChild(del);
+    wrap.appendChild(row);
+  }
+}
+
+async function openAnalysis(id) {
+  try {
+    const res = await fetch("/api/analyses/" + encodeURIComponent(id));
+    if (!res.ok) return;
+    const entry = await res.json();
+    if (!entry || !entry.data || !entry.data.ok) return;
+    entry.data.id = entry.id;  // so a later delete can tell if this one is open
+    renderAnalysis(entry.url, entry.data);
+    toggleHistory(false);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  } catch (e) {}
+}
+
+async function deleteAnalysis(id, url) {
+  if (!confirm(t("hist_confirm", url || ""))) return;
+  try { await fetch("/api/analyses/" + encodeURIComponent(id), { method: "DELETE" }); } catch (e) {}
+  const list = await loadHistory();
+  if (lastData && lastData.id === id) clearHome();  // the open one was deleted
+  if (!list.length) toggleHistory(false);
+}
+
+(function initHistory() {
+  const openBtn = document.getElementById("history-open");
+  const closeBtn = document.getElementById("history-close");
+  const newBtn = document.getElementById("history-new");
+  if (openBtn) openBtn.addEventListener("click", () => toggleHistory());
+  if (closeBtn) closeBtn.addEventListener("click", () => toggleHistory(false));
+  if (newBtn) newBtn.addEventListener("click", () => { clearHome(); toggleHistory(false); if (input) input.focus(); });
+})();
 
 // Language: apply the stored choice to the static UI and wire the two buttons.
 document.documentElement.lang = LANG;
@@ -1521,7 +1609,10 @@ async function runAuthzSweep(btn, out) {
 }
 
 restoreDiscovery();
-loadCatalog().then(restoreLastResult);
+// Empty home by default: load the catalog, then the history list (opening the
+// drawer when there is something to reopen). No analysis is shown until the user
+// runs one or picks one from the history.
+loadCatalog().then(() => loadHistory().then((list) => { if (list.length) toggleHistory(true); }));
 loadCapabilities();
 loadIntruderAvailable();
 

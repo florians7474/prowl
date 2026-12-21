@@ -23,6 +23,7 @@ from runners import run_test, runnable_now
 from repeater import send_request
 import proxy as capture
 import msfrpc
+import store
 
 ROOT = Path(__file__).resolve().parent.parent
 WEB_DIR = ROOT / "web"
@@ -75,8 +76,37 @@ def api_analyze(req: AnalyzeRequest):
     if not target:
         return JSONResponse({"ok": False, "error": "No URL provided."}, status_code=400)
     result = analyze(target, req.auth, discovery=req.discovery)
+    if result.get("ok"):
+        # Persist the analysis so it shows up in the history and can be reopened.
+        try:
+            meta = store.save_analysis(target, result)
+            result["id"] = meta["id"]
+        except Exception:
+            # Saving is best-effort: a storage hiccup must not fail the analysis.
+            pass
     status = 200 if result.get("ok") else 502
     return JSONResponse(result, status_code=status)
+
+
+@app.get("/api/analyses")
+def api_analyses():
+    """List every saved analysis as lightweight metadata, newest first."""
+    return {"analyses": store.list_analyses()}
+
+
+@app.get("/api/analyses/{aid}")
+def api_analysis_get(aid: str):
+    """Return one saved analysis in full so the interface can reopen it."""
+    entry = store.get_analysis(aid)
+    if entry is None:
+        return JSONResponse({"ok": False, "error": "Unknown analysis."}, status_code=404)
+    return entry
+
+
+@app.delete("/api/analyses/{aid}")
+def api_analysis_delete(aid: str):
+    """Delete one saved analysis."""
+    return {"ok": store.delete_analysis(aid)}
 
 
 @app.get("/api/capabilities")
