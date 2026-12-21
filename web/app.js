@@ -1516,14 +1516,20 @@ async function deleteAnalysis(id, url) {
 
 // ---- Guide: an interactive walkthrough that points at the real interface ----
 // Each step highlights a real element and the callout is placed next to it.
-// The Analyse step waits for a real analysis to finish before moving on.
-const TOUR = [
+// Two parts: PRE (before an analysis, on the empty home) teaches what a target
+// is and how to launch; POST (after results exist) teaches reading the map, the
+// noise levels and running a test — it starts on its own once results appear.
+const TOUR_PRE = [
   { sel: "#target-url", key: "g1" },
-  { sel: "#analyze-btn", key: "g2", waitAnalysis: true },
+  { sel: "#analyze-btn", key: "g2" },
+];
+const TOUR_POST = [
   { sel: "#tiles", key: "g3" },
   { sel: ".legend", key: "g4" },
-  { sel: null, key: "g5" },
+  { sel: "#detail", key: "g5" },
 ];
+let tourList = TOUR_PRE;
+let tourPhase = null;
 let tourIdx = 0;
 let tourActive = false;
 const guideEl = document.getElementById("guide");
@@ -1564,8 +1570,8 @@ function positionCallout(target) {
 }
 
 function renderTourStep() {
-  const total = TOUR.length;
-  const step = TOUR[tourIdx];
+  const total = tourList.length;
+  const step = tourList[tourIdx];
   const no = document.getElementById("guide-stepno");
   const title = document.getElementById("guide-title");
   const body = document.getElementById("guide-body");
@@ -1595,7 +1601,13 @@ function renderTourStep() {
   requestAnimationFrame(() => requestAnimationFrame(() => positionCallout(visible ? target : null)));
 }
 
-function openTour() {
+function tourSeen(phase) {
+  try { return localStorage.getItem("prowl_tour_" + phase + "_seen") === "1"; } catch (e) { return false; }
+}
+
+function startTour(phase) {
+  tourPhase = phase;
+  tourList = phase === "post" ? TOUR_POST : TOUR_PRE;
   tourIdx = 0;
   tourActive = true;
   if (guideEl) guideEl.classList.remove("hidden");
@@ -1605,12 +1617,15 @@ function openTour() {
 function closeTour() {
   tourActive = false;
   clearSpot();
-  if (guideEl) guideEl.classList.add("hidden");
-  try { localStorage.setItem("prowl_tour_seen", "1"); } catch (e) {}
+  if (guideEl) { guideEl.classList.add("hidden"); guideEl.classList.remove("tour-dim"); }
+  if (tourPhase) {
+    try { localStorage.setItem("prowl_tour_" + tourPhase + "_seen", "1"); } catch (e) {}
+  }
+  tourPhase = null;
 }
 
 function tourNext() {
-  if (tourIdx >= TOUR.length - 1) { closeTour(); return; }
+  if (tourIdx >= tourList.length - 1) { closeTour(); return; }
   tourIdx++;
   renderTourStep();
 }
@@ -1621,15 +1636,19 @@ function tourPrev() {
   renderTourStep();
 }
 
-// Called right after an analysis renders: if the tour is waiting on the Analyse
-// step, move it on to the results now that they exist on screen.
+// Called right after an analysis renders. The first time results ever appear,
+// start the results walkthrough on its own — picking up where the pre-analysis
+// part left off.
 function tourOnAnalysis() {
-  if (tourActive && TOUR[tourIdx] && TOUR[tourIdx].waitAnalysis) tourNext();
+  if (tourPhase === "pre" || !tourSeen("post")) {
+    try { localStorage.setItem("prowl_tour_pre_seen", "1"); } catch (e) {}
+    startTour("post");
+  }
 }
 
 function tourReposition() {
   if (!tourActive) return;
-  const step = TOUR[tourIdx];
+  const step = tourList[tourIdx];
   const target = step && step.sel ? document.querySelector(step.sel) : null;
   positionCallout(target && target.offsetParent !== null ? target : null);
 }
@@ -1639,16 +1658,16 @@ function tourReposition() {
   const closeBtn = document.getElementById("guide-close");
   const prev = document.getElementById("guide-prev");
   const next = document.getElementById("guide-next");
-  if (openBtn) openBtn.addEventListener("click", openTour);
+  // The Guide button replays the part that fits the screen: results → the POST
+  // walkthrough, empty home → the PRE walkthrough.
+  if (openBtn) openBtn.addEventListener("click", () => startTour(lastData ? "post" : "pre"));
   if (closeBtn) closeBtn.addEventListener("click", closeTour);
   if (prev) prev.addEventListener("click", tourPrev);
   if (next) next.addEventListener("click", tourNext);
   window.addEventListener("resize", tourReposition);
   window.addEventListener("scroll", tourReposition, true);
-  // First visit: start it automatically.
-  let seen = false;
-  try { seen = localStorage.getItem("prowl_tour_seen") === "1"; } catch (e) {}
-  if (!seen) openTour();
+  // First visit: start the pre-analysis part automatically.
+  if (!tourSeen("pre")) startTour("pre");
 })();
 
 // Language: apply the stored choice to the static UI and wire the two buttons.
