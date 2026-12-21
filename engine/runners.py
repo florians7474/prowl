@@ -2686,8 +2686,8 @@ def cred_test(url, probe=None):
             listing = "\n".join(f"{u}:{p}" if p else f"{u}:(blank)" for u, p in creds)
             inline = listing.replace("\n", ", ")
             first_user = creds[0][0]
-            svc = service or "this service"
-            svc_fr = service or "ce service"
+            svc = service.upper() if service else "this service"
+            svc_fr = service.upper() if service else "ce service"
             sid = res.get("session_id")
             kw = {}
             if sid:
