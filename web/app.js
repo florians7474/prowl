@@ -1221,10 +1221,12 @@ function exportReport() {
   }
 
   const tile = (n, lab) => `<div class="tile"><div class="tnum">${esc(n)}</div><div class="tlab">${esc(lab)}</div></div>`;
-  const cveTotal = cveSev.critical + cveSev.high + cveSev.medium + cveSev.low;
+  let totalCve = 0;
+  for (const s of services) totalCve += s.cve_total || 0;
+  const sevCount = cveSev.critical + cveSev.high + cveSev.medium + cveSev.low;
   let sevRow = "";
-  if (cveTotal) {
-    sevRow = `<div class="srow"><span class="slab">${esc(t("rep_cve_known"))}:</span>`;
+  if (sevCount) {
+    sevRow = `<div class="srow"><span class="slab">${esc(t("rep_cve_known"))}:</span> ${totalCve} ${esc(t("rep_cve_unit"))}`;
     for (const k of ["critical", "high", "medium", "low"]) {
       if (cveSev[k]) sevRow += ` <span class="sev sev-${k}">${cveSev[k]} ${esc(t("sev_" + k))}</span>`;
     }
@@ -1271,8 +1273,33 @@ function exportReport() {
     surface += `</tbody></table>`;
   }
   surface += `<h3>${esc(t("rep_sitemap_h"))}</h3><div class="sub">${esc(t("rep_sitemap_sub", pages.length))}</div>`;
-  if (pages.length) {
-    surface += `<ul class="pages">` + pages.map((p) => `<li>${esc(p)}</li>`).join("") + `</ul>`;
+  // Breadth: pages per host.
+  const byHost = {};
+  for (const u of pages) {
+    try { const h = new URL(u).host; byHost[h] = (byHost[h] || 0) + 1; } catch (e) {}
+  }
+  const hosts = Object.keys(byHost).sort((a, b) => byHost[b] - byHost[a]);
+  if (hosts.length) {
+    surface += `<ul class="hosts">`
+      + hosts.map((h) => `<li><span class="mono">${esc(h)}</span><span class="hc">${byHost[h]}</span></li>`).join("")
+      + `</ul>`;
+  }
+  // Meaningful surface: drop static assets and crawl/encoding noise, then cap.
+  const isAsset = (u) => /\.(?:js|css|png|jpe?g|gif|svg|webp|ico|woff2?|ttf|eot|map|mp4|webm|zip)(?:[?#]|$)/i.test(u);
+  const isNoise = (u) => /%27|%60|%5c|%c3|%cu|&quot|["'`]/i.test(u);
+  const clean = pages.filter((u) => !isAsset(u) && !isNoise(u));
+  // Surface the testable pages first (query parameters, admin/login paths) so the
+  // capped list shows what matters, not an alphabetical slice.
+  const notable = (u) => /[?&][^=]+=/.test(u) || /\/(?:wp-admin|admin|login|signin|connexion|register|inscription|account|compte)\b/i.test(u);
+  clean.sort((a, b) => (notable(b) ? 1 : 0) - (notable(a) ? 1 : 0));
+  const CAP = 60;
+  const shown = clean.slice(0, CAP);
+  if (shown.length) {
+    surface += `<div class="sub2">${esc(t("rep_sitemap_surface", clean.length))}</div>`;
+    surface += `<ul class="pages">` + shown.map((p) => `<li>${esc(p)}</li>`).join("") + `</ul>`;
+    if (clean.length > shown.length) {
+      surface += `<div class="muted">+ ${clean.length - shown.length} ${esc(t("rep_sitemap_more"))}</div>`;
+    }
   }
 
   // ---- Discovery trail ----
@@ -1317,6 +1344,10 @@ h3{font-size:14px;margin:20px 0 8px;color:#44505c}
 .svc th{text-align:left;border-bottom:2px solid var(--line);padding:5px 8px;color:var(--muted)}
 .svc td{border-bottom:1px solid var(--line);padding:5px 8px;vertical-align:top}
 .sub{font-size:12px;color:var(--muted);margin-bottom:6px}
+.sub2{font-size:12px;color:var(--muted);margin:16px 0 6px}
+.hosts{list-style:none;padding:0;margin:4px 0 0;font-size:13px}
+.hosts li{display:flex;justify-content:space-between;max-width:440px;border-bottom:1px solid var(--line);padding:4px 2px}
+.hc{color:var(--accent);font-weight:700}
 .pages{columns:2;column-gap:28px;list-style:none;padding:0;margin:0;font-family:ui-monospace,Consolas,monospace;font-size:11.5px}
 .pages li{break-inside:avoid;color:#44505c;margin:1px 0;word-break:break-all}
 .muted{color:var(--muted);font-size:13px}
