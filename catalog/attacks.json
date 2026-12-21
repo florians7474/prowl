@@ -215,7 +215,7 @@
       "id": "cred_test",
       "name": "Test credentials",
       "noise": "noisy",
-      "explanation": "Try a short built-in list of common weak and default credentials against the authentication service through its Metasploit login scanner, with an explicit confirmation before launch. On success it reports the valid logins and, where the service gives a shell, opens a terminal.",
+      "explanation": "Try a short list of common weak and default passwords against the service's login, with an explicit confirmation before launch. If one works, Prowl shows the valid logins; and because a valid password on a service like SSH logs you straight in, it opens a live terminal on the machine.",
       "status": "planned"
     },
     {

@@ -866,7 +866,10 @@ function renderTestResult(data, onConfirm) {
 // shows the output, so a beginner sees exactly what the access gives them.
 function renderTerminal(session) {
   const wrap = el("div", "tr-terminal");
-  wrap.appendChild(el("div", "tr-term-title", t("term_title", session.host, session.port)));
+  const title = session.access
+    ? t("term_title_login", String(session.access).toUpperCase(), session.host, session.user || "")
+    : t("term_title", session.host, session.port);
+  wrap.appendChild(el("div", "tr-term-title", title));
   const out = el("pre", "tr-term-out");
   out.textContent = t("term_hint");
   wrap.appendChild(out);

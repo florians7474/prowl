@@ -2684,19 +2684,30 @@ def cred_test(url, probe=None):
         creds = res.get("creds") or []
         if creds:
             listing = "\n".join(f"{u}:{p}" if p else f"{u}:(blank)" for u, p in creds)
+            inline = listing.replace("\n", ", ")
+            first_user = creds[0][0]
+            svc = service or "this service"
+            svc_fr = service or "ce service"
             sid = res.get("session_id")
             kw = {}
             if sid:
                 kw["session"] = {"id": sid, "type": res.get("session_type", ""),
-                                 "host": host, "port": port, "module": module}
+                                 "host": host, "port": port, "module": module,
+                                 "access": service or "login", "user": first_user}
+            if sid:
+                summary = L(lang,
+                    f"Weak passwords work on {host}:{port}: {inline}. A valid password on {svc} logs you straight "
+                    f"in, so you now have a session on the machine as {first_user} — the terminal below is that "
+                    "login. Type a command like id to see who you are.",
+                    f"Des mots de passe faibles fonctionnent sur {host}:{port} : {inline}. Un mot de passe valide sur "
+                    f"{svc_fr} te connecte directement : tu as maintenant une session sur la machine en tant que "
+                    f"{first_user} — le terminal ci-dessous est cette connexion. Tape une commande comme id pour voir qui tu es.")
+            else:
+                summary = L(lang,
+                    f"Weak passwords work on {host}:{port}: {inline}. Anyone can log in to {svc} with these.",
+                    f"Des mots de passe faibles fonctionnent sur {host}:{port} : {inline}. N'importe qui peut se connecter à {svc_fr} avec.")
             return _result(
-                "present",
-                L(lang,
-                  f"Weak credentials found on {host}:{port}. Valid logins: {listing.replace(chr(10), ', ')}."
-                  + (" A session is open below, type commands in it." if sid else ""),
-                  f"Identifiants faibles trouvés sur {host}:{port}. Connexions valides : {listing.replace(chr(10), ', ')}."
-                  + (" Une session est ouverte ci-dessous, tape des commandes dedans." if sid else "")),
-                listing, severity="Critical",
+                "present", summary, listing, severity="Critical",
                 impact=L(lang,
                          "Anyone can log in to this service with a well-known default password, a direct way in.",
                          "N'importe qui peut se connecter à ce service avec un mot de passe par défaut connu, une entrée directe."),
