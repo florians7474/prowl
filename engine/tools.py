@@ -432,6 +432,19 @@ def modules_for_service(service="", port="", product=""):
     return mods
 
 
+def has_shell_exploit(cve_ids=None, product="", version="", service="", port=""):
+    """Whether the offline index knows a real exploit module (not an auxiliary scanner or a
+    denial-of-service) that can open a shell on this service. Used at analysis time to decide
+    whether to offer the Metasploit exploit step at all, so Prowl never proposes exploitation
+    on a service where it cannot open a shell."""
+    mods = []
+    for cid in (cve_ids or []):
+        mods += modules_for_cve(cid)
+    mods += modules_for_tech(product, version)
+    mods += modules_for_service(service, port, product)
+    return any(m.startswith("exploit/") for m in mods)
+
+
 # ---- feroxbuster (recursive content discovery) and arjun (hidden parameters) ----
 # These power the "noisy" discovery tier: they actively brute-force paths and
 # parameters, so they are opt-in and kept tightly bounded (short wordlist, capped

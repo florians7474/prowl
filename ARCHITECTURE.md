@@ -213,12 +213,14 @@ user sees, then the real capability wired in behind each door.
    Metasploit itself is built from source (Ruby + bundler) so it installs on the Debian base
    without the Rapid7 apt repo, which does not resolve on trixie. Nothing fires on its own: the
    two explicit confirmations are the safety, and the launch step always carries the loudest
-   noise indicator. A service finding has a single step, the exploit: the old nuclei **Confirm**
-   step was dropped because it almost always read as inconclusive on a service and only looked
-   like a failure. When no module opens a shell on the service (for example Apache httpd or
-   MySQL on this target, whose only matches are scanners or denial-of-service modules), the
-   step says so plainly and launches nothing, rather than firing a useless or disruptive
-   module. The **correlation index**
+   noise indicator. The exploit step is offered only when the correlation index knows a module
+   that actually opens a shell on the service (decided at analysis time by `has_shell_exploit`),
+   so Prowl never proposes Metasploit on a service it cannot exploit. A service with known CVEs
+   but no shell-opening module (for example OpenSSH, Apache httpd or MySQL on this target, whose
+   only matches are scanners or denial-of-service modules) is filed as an informational finding
+   with the CVEs to review and no exploit step at all. The old nuclei **Confirm** step was
+   dropped too, because it almost always read as inconclusive on a service and only looked like
+   a failure, leaving a single, honest step. The **correlation index**
    (`catalog/exploits.json`, versioned) maps a finding to its module keyed by CVE (a
    comprehensive offline map), by detected technology, and by the open service or port. The
    service/port key is what catches a target whose version yields no usable CVE: an nmap-found

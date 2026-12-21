@@ -36,6 +36,7 @@ from tools import (
     subfinder_run,
     nmap_scan,
     modules_for_service,
+    has_shell_exploit,
     available as tools_available,
 )
 
@@ -690,6 +691,12 @@ def _service_cve_finding(service, product, version, host, port, target, findings
     listing = "\n".join(
         f"{c.get('id')} ({c.get('severity','?')} {c.get('score','')}) {c.get('summary','')}"
         for c in top)
+    cve_ids = [c.get("id") for c in top if c.get("id")]
+    # Only offer the Metasploit exploit step when a module can actually open a shell on
+    # this service. Otherwise the finding is informational (known CVEs to review), with no
+    # exploit step, so Prowl never proposes exploitation it cannot carry out.
+    exploit_attacks = (_attacks_for("service_cve")
+                       if has_shell_exploit(cve_ids, product, version, service, port) else [])
     findings.append(Finding(
         type="service_cve", owasp="A06",
         title=f"{service} {vnum}: {res['total']} known CVE(s)",
@@ -705,9 +712,9 @@ def _service_cve_finding(service, product, version, host, port, target, findings
             "service": service,
             "product": product,
             "version": vnum,
-            "cve_ids": [c.get("id") for c in top if c.get("id")],
+            "cve_ids": cve_ids,
         },
-        attacks=_attacks_for("service_cve"),
+        attacks=exploit_attacks,
     ))
     return {"total": res["total"], "severity": worst, "top": top}
 
