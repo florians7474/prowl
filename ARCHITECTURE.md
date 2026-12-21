@@ -391,8 +391,9 @@ user sees, then the real capability wired in behind each door.
    next action; the login module map and the credential list live in `tools.py` and `msfrpc.py`.
 23. **Done since this list was written.** The authorization gate, live interception (via the
    built-in capture proxy), the known-vulnerability cross-reference by detected version, the
-   CSRF test, the WordPress and file-upload checks, the session-cookie analysis, taking the
-   authenticated session in one click from a captured request, and the full **Pounce
+   CSRF test, the WordPress and file-upload checks, the session-cookie analysis, default-credential
+   and brute-force tests driven from exposed admin and login endpoints, session-token analysis on
+   login forms, taking the authenticated session in one click from a captured request, and the full **Pounce
    exploitation chain**: Metasploit bundled in the image and driven over a local `msfrpcd` RPC;
    correlation of a finding to its module by CVE, by technology and by open service or port; a
    forced unix bind payload so the exploit lands from behind the container NAT; an interactive

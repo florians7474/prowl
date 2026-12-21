@@ -176,10 +176,10 @@ Prowl ships as a self-contained container: the engine plus the open source tools
 
 1. **Richer session report** — a basic exportable report already ships (a printable, self-contained HTML page with the target, the technologies, and the tested findings by OWASP category with their verdicts, severity, impact and fix). What is left is to enrich it: an executive summary with a severity count, the full analyzed surface (the site map plus the server services from nmap), the exploitation and credential sessions obtained, and the discovery trail.
 2. **Guidance brain** — the real differentiator: on top of the same map, prioritize the doors (where to start, highest value first) and chain findings into attack scenarios, powered by a local, sovereign model pointed at any OpenAI-compatible endpoint on the operator's own hardware.
-3. **Catalog breadth** — fill out the web attack catalog toward the full landscape taught on training platforms: command injection, file upload to web shell, path traversal and LFI/RFI, SSRF, SSTI, XXE, insecure deserialization, JWT and session attacks, open redirect and CORS, and more.
+3. **Catalog breadth** — fill out the web attack catalog toward the full landscape taught on training platforms: command injection, path traversal and LFI/RFI, SSRF, SSTI, XXE, insecure deserialization, JWT attacks, open redirect and CORS, escalating a file upload into a web shell, and more.
 4. **Session persistence and projects** — save every analyzed target as a reopenable session in a sidebar, and group targets under projects, the data backbone the report and a later diff mode rely on.
 
-Already shipped, among others: the full exploitation chain, weak-credential testing, authenticated testing, the authorization gate, live request capture, the known-vulnerability cross-reference, and the deep page-discovery and server-surface (nmap) analysis.
+Already shipped, among others: the full exploitation chain, weak-credential testing on login and admin endpoints, session-cookie and session-token analysis, basic file-upload checks, authenticated testing, the authorization gate, live request capture, the known-vulnerability cross-reference, and the deep page-discovery and server-surface (nmap) analysis.
 
 ---
 
