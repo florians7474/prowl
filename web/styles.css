@@ -1121,6 +1121,8 @@ body {
 /* ---- Guide: interactive walkthrough that points at the real interface ---- */
 .tour { position: fixed; inset: 0; z-index: 9500; pointer-events: none; }
 .tour.hidden { display: none !important; }
+/* When a step has no element to spotlight, dim the whole layer for consistency. */
+.tour.tour-dim { background: rgba(15, 18, 22, 0.55); pointer-events: auto; }
 .tour-callout {
   position: absolute; pointer-events: auto;
   width: 330px; max-width: 90vw;

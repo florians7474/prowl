@@ -1537,18 +1537,28 @@ function clearSpot() {
 function positionCallout(target) {
   if (!calloutEl) return;
   const cw = calloutEl.offsetWidth, ch = calloutEl.offsetHeight;
+  const vw = window.innerWidth, vh = window.innerHeight;
   if (!target) {
-    calloutEl.style.left = Math.max(10, (window.innerWidth - cw) / 2) + "px";
-    calloutEl.style.top = Math.max(10, (window.innerHeight - ch) / 2) + "px";
+    calloutEl.style.left = Math.max(10, (vw - cw) / 2) + "px";
+    calloutEl.style.top = Math.max(10, (vh - ch) / 2) + "px";
     return;
   }
   const r = target.getBoundingClientRect();
-  let top = r.bottom + 14;
-  if (top + ch > window.innerHeight - 12) {
-    const above = r.top - ch - 14;
-    top = above > 12 ? above : Math.max(12, (window.innerHeight - ch) / 2);
+  const gap = 14;
+  let top;
+  if (vh - r.bottom >= ch + gap + 8) {
+    top = r.bottom + gap;                 // below, with room
+  } else if (r.top >= ch + gap + 8) {
+    top = r.top - ch - gap;               // above, with room
+  } else if (vw - r.right >= cw + gap + 8) {
+    top = Math.max(12, Math.min(r.top, vh - ch - 12));  // to the right
+    calloutEl.style.left = (r.right + gap) + "px";
+    calloutEl.style.top = top + "px";
+    return;
+  } else {
+    top = Math.max(12, (vh - ch) / 2);    // last resort: centred vertically
   }
-  const left = Math.min(Math.max(12, r.left), window.innerWidth - cw - 12);
+  const left = Math.min(Math.max(12, r.left), vw - cw - 12);
   calloutEl.style.top = top + "px";
   calloutEl.style.left = left + "px";
 }
@@ -1577,9 +1587,11 @@ function renderTourStep() {
   if (visible) {
     tourSpot = target;
     target.classList.add("guide-spot");
-    target.scrollIntoView({ block: "center", behavior: "smooth" });
+    target.scrollIntoView({ block: "center" });
   }
-  // Let scroll and fonts settle before measuring, then place the callout.
+  // No spotlight element → dim the whole layer ourselves so every step feels the same.
+  if (guideEl) guideEl.classList.toggle("tour-dim", !visible);
+  // Let scroll settle, then measure and place the callout.
   requestAnimationFrame(() => requestAnimationFrame(() => positionCallout(visible ? target : null)));
 }
 
