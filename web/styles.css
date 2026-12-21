@@ -1164,3 +1164,19 @@ body {
 }
 .guide-btn-sec:hover { color: var(--text); border-color: var(--border-strong); }
 .guide-btn-sec:disabled { opacity: 0.4; cursor: default; }
+
+/* ---- Report panel: shown in-app, print to save as PDF ---- */
+.rep-modal { position: fixed; inset: 0; z-index: 70; background: var(--bg); display: flex; flex-direction: column; }
+.rep-modal.hidden { display: none !important; }
+.rep-modal-bar {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 10px 16px; border-bottom: 1px solid var(--border); background: var(--panel);
+}
+.rep-modal-title { font-weight: 600; color: var(--text); }
+.rep-modal-actions { display: flex; align-items: center; gap: 12px; }
+.rep-print-btn {
+  background: var(--accent); color: #fff; border: 0; border-radius: var(--radius);
+  padding: 8px 16px; font: inherit; font-weight: 600; cursor: pointer;
+}
+.rep-print-btn:hover { background: #7f2d10; }
+#report-frame { flex: 1; border: 0; width: 100%; background: #fff; }

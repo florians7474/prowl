@@ -253,6 +253,18 @@
     </p>
   </main>
 
+  <!-- Report: shown inside the app; the Print button saves it as a PDF -->
+  <div id="report" class="rep-modal hidden" role="dialog" aria-label="Report">
+    <div class="rep-modal-bar">
+      <span class="rep-modal-title" data-i18n="rep_doc_title">Security test report</span>
+      <div class="rep-modal-actions">
+        <button id="report-print" class="rep-print-btn" type="button" data-i18n="rep_print">Print / Save as PDF</button>
+        <button id="report-close" class="rp-close" type="button" aria-label="Close">×</button>
+      </div>
+    </div>
+    <iframe id="report-frame" title="Report"></iframe>
+  </div>
+
   <!-- Repeater: edit a request by hand, resend it, read the response -->
   <div id="repeater" class="repeater hidden" role="dialog" aria-label="Repeater">
     <div class="rp-panel">

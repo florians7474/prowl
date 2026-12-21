@@ -1355,7 +1355,6 @@ h3{font-size:14px;margin:20px 0 8px;color:#44505c}
 footer{margin-top:34px;border-top:1px solid var(--line);padding-top:12px;color:var(--muted);font-size:12px}
 @media print{body{padding:0}.finding,.sess,.tile,.svc tr{break-inside:avoid}.printbtn{display:none}.pages{columns:2}}
 </style></head><body>
-<button class="printbtn" onclick="window.print()">${esc(t("rep_print"))}</button>
 <h1>${esc(t("rep_doc_title"))}</h1>
 <div class="meta"><b>${esc(t("rep_target"))}:</b> ${esc(url)}</div>
 <div class="meta"><b>${esc(t("rep_generated"))}:</b> ${esc(when)}</div>
@@ -1370,17 +1369,26 @@ ${trail}
 <footer>${esc(t("rep_footer"))}</footer>
 </body></html>`;
 
-  const blob = new Blob([html], { type: "text/html" });
-  const a = document.createElement("a");
-  let host = "report";
-  try { host = new URL(url).hostname || "report"; } catch (e) {}
-  a.href = URL.createObjectURL(blob);
-  a.download = `prowl-report-${host}-${new Date().toISOString().slice(0, 10)}.html`;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  // Show the report inside the app (isolated in an iframe) instead of downloading
+  // an HTML file. Saving to PDF is done from the Print button in the report bar.
+  const frame = document.getElementById("report-frame");
+  if (frame) frame.srcdoc = html;
+  const modal = document.getElementById("report");
+  if (modal) modal.classList.remove("hidden");
 }
+
+(function initReport() {
+  const printBtn = document.getElementById("report-print");
+  const closeBtn = document.getElementById("report-close");
+  const frame = document.getElementById("report-frame");
+  if (printBtn) printBtn.addEventListener("click", () => {
+    if (frame && frame.contentWindow) { frame.contentWindow.focus(); frame.contentWindow.print(); }
+  });
+  if (closeBtn) closeBtn.addEventListener("click", () => {
+    const m = document.getElementById("report");
+    if (m) m.classList.add("hidden");
+  });
+})();
 
 // ---- Intruder ----
 
