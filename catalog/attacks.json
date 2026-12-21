@@ -39,7 +39,7 @@
     {
       "id": "session_analysis",
       "name": "Session token analysis",
-      "noise": "noisy",
+      "noise": "silent",
       "explanation": "After logging in, inspect the session token for predictability or tampering that would let you impersonate another user. The most technical step.",
       "status": "planned"
     },

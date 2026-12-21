@@ -2086,6 +2086,97 @@ def brute_force(url, probe=None):
     )
 
 
+# ---- credential tests driven from an admin / login endpoint ----
+
+_SESSION_NAME_RE = re.compile(r"(sess|sid|phpsessid|jsession|auth|token|login)", re.I)
+
+
+def _probe_from_login_page(url, lang):
+    """Fetch an admin/login URL, find its login form and turn it into a form
+    probe (action, method, fields) the credential runners can use."""
+    try:
+        r = requests.get(url, timeout=15, headers=_hdrs(), allow_redirects=True)
+    except requests.RequestException:
+        return None
+    g = _FormGrab()
+    try:
+        g.feed(r.text or "")
+    except Exception:
+        pass
+    # Prefer the form that carries a password field; fall back to the usual pick.
+    form = next((f for f in g.forms
+                 if any(i.get("type") == "password" for i in f["inputs"])), None)
+    if form is None:
+        form = _pick_form(g.forms, url)
+    if not form:
+        return None
+    act_url = urljoin(str(r.url), form["action"] or "")
+    if not act_url.startswith("http"):
+        act_url = str(r.url)
+    return {
+        "action": act_url,
+        "method": form["method"],
+        "fields": [i["name"] for i in form["inputs"] if i.get("name")],
+        "_lang": lang,
+    }
+
+
+def admin_default_credentials(url, probe=None):
+    """Exposed admin/login page: pull its form and try default credential pairs."""
+    lang = (probe or {}).get("_lang", "en")
+    lp = _probe_from_login_page((probe or {}).get("page") or url, lang)
+    if lp is None:
+        return _result("inconclusive",
+            L(lang,
+              "No login form could be read on this admin page, so credentials can't be tested here "
+              "(it may need a session first, or the form loads with JavaScript).",
+              "Aucun formulaire de connexion n'a pu être lu sur cette page d'administration, impossible d'y "
+              "tester des identifiants (elle demande peut-être une session, ou le formulaire se charge en JavaScript)."))
+    return default_credentials(url, lp)
+
+
+def admin_brute_force(url, probe=None):
+    """Exposed admin/login page: pull its form and probe for brute-force protection."""
+    lang = (probe or {}).get("_lang", "en")
+    lp = _probe_from_login_page((probe or {}).get("page") or url, lang)
+    if lp is None:
+        return _result("inconclusive",
+            L(lang,
+              "No login form could be read on this admin page, so brute-force protection can't be tested here.",
+              "Aucun formulaire de connexion n'a pu être lu sur cette page d'administration, impossible d'y "
+              "tester la protection contre la force brute."))
+    return brute_force(url, lp)
+
+
+def session_analysis(url, probe=None):
+    """On a login form: find the session cookie the page issues and judge its
+    protection flags and token strength (reuses the session-cookie evaluation)."""
+    lang = (probe or {}).get("_lang", "en")
+    probe = probe or {}
+    target = probe.get("action") or probe.get("page") or url
+    name = ""
+    try:
+        r = requests.get(target, timeout=15, headers=_hdrs(), allow_redirects=True)
+        for raw in _set_cookie_lines(r):
+            cn = raw.split("=", 1)[0].strip()
+            if _SESSION_NAME_RE.search(cn):
+                name = cn
+                break
+    except requests.RequestException as exc:
+        return _result("error",
+            L(lang, "The login page could not be loaded to inspect its session cookie.",
+                    "La page de connexion n'a pas pu être chargée pour inspecter son cookie de session."),
+            str(exc))
+    if not name:
+        return _result("inconclusive",
+            L(lang,
+              "This login page issues no session cookie before login, so there is nothing to analyse yet "
+              "(the cookie may only be set once you are authenticated).",
+              "Cette page de connexion ne pose aucun cookie de session avant l'authentification, il n'y a donc "
+              "rien à analyser pour l'instant (le cookie n'est peut-être posé qu'une fois connecté)."))
+    return session_check(url, {**probe, "target": target, "cookie_name": name, "_lang": lang})
+
+
 # ---- field mapping on a form (pure observation) ----
 
 def field_mapping(url, probe=None):
@@ -2748,6 +2839,9 @@ RUNNERS = {
     ("query_param", "xss_param"): xss_param,
     ("query_param", "sqli_param"): sqli_param,
     ("admin_endpoint", "exposure_check"): exposure_check,
+    ("admin_endpoint", "default_credentials"): admin_default_credentials,
+    ("admin_endpoint", "brute_force"): admin_brute_force,
+    ("login_form", "session_analysis"): session_analysis,
     ("form", "sqli_fields"): form_sqli,
     ("login_form", "sqli_auth_bypass"): form_sqli,
     ("login_form", "default_credentials"): default_credentials,
@@ -2780,6 +2874,9 @@ def runnable_now():
         ("query_param", "reflection_check"),  # pure Python, always available
         ("query_param", "xss_param"),
         ("admin_endpoint", "exposure_check"),
+        ("admin_endpoint", "default_credentials"),
+        ("admin_endpoint", "brute_force"),
+        ("login_form", "session_analysis"),
         ("login_form", "default_credentials"),
         ("query_param", "idor_check"),
         ("query_param", "authz_check"),
