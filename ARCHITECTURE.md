@@ -279,23 +279,22 @@ user sees, then the real capability wired in behind each door.
    in the Server view. Follow-up: feed those CVEs to the Pounce brick exactly like the web
    CVEs from Nuclei, so a vulnerable service maps straight to its Metasploit module as the
    loudest, confirm-before-launch step.
-11. **Session report (basic version done, enrichment to do).** A basic exportable report
-   already ships: the "Export report" button builds a self-contained, printable HTML page
-   (print to PDF from the browser) with the target, the detected technologies, and the tested
-   findings grouped by OWASP category, each with its verdict, severity, summary, impact and
-   fix. What is left is to enrich it toward the full contents below. Planned contents:
-   - *Executive summary:* the target, the scope actually covered, and a count of confirmed
-     findings by severity, readable by a non-technical reader.
-   - *The map:* the site tree plus the server-side services from nmap, so the reader sees
-     the whole analyzed surface, web and server, in one picture.
-   - *Findings:* each confirmed weakness with its OWASP category, the page or service it sits
-     on, severity, impact and fix, the exact command to reproduce it by hand, and the raw
-     tool log as evidence. Doors that were tested and came back clean are listed too, so the
-     report shows what was checked, not only what failed.
-   - *Exploitation:* the Pounce results, including any session obtained, kept separate and
-     clearly marked as active exploitation.
-   - *Discovery trail:* which sources found what (passive URLs, crawl, brute force, nmap).
-   Exportable to HTML and PDF, bilingual English and French like the rest of the tool.
+11. **Session report (done).** The "Export report" button opens a self-contained report
+   inside the app (an isolated iframe, with a clear way back to Prowl); a Print button saves
+   it to PDF from the browser. It holds:
+   - *Executive summary:* stat tiles (doors, pages, server services, sessions obtained), the
+     known-CVE total with services counted by worst severity, and the test outcomes.
+   - *Findings:* each weakness with its OWASP category, the page or service it sits on, its
+     description, and the verdict of any test run this session (impact and fix included);
+     doors not yet tested are shown too, so the report says what was checked, not only what
+     failed.
+   - *Exploitation and credential sessions obtained,* kept in their own section.
+   - *Analyzed surface:* the nmap server services with their CVE counts, and the site map as a
+     per-host breakdown plus a filtered, capped list of meaningful pages (static assets and
+     crawl noise excluded).
+   - *Discovery trail:* the tools used, the analysis noise, and the pages fetched.
+   Bilingual English and French like the rest of the tool. Still open: pulling the exact
+   reproduce-by-hand command and the raw tool log into each finding as evidence.
 12. **Guidance brain (idea).** The feature that turns Prowl from a well-assembled toolbox
    into a tool that truly guides, and the clearest differentiator. Two outputs on top of the
    same map:
