@@ -315,14 +315,18 @@ user sees, then the real capability wired in behind each door.
    session to test access control directly: horizontal escalation (reaching another user's
    data) and vertical escalation (reaching an admin function). This is OWASP's top category
    and the hardest to automate, so guided support here is high value.
-15. **Guided first run (idea).** A first-launch walkthrough that teaches the basics: what a
-   target is, what Phase 1 does, how to read the map and the noise levels, and how to run a
-   first guided test. The beginner is the core user, so the tool should onboard them in plain
-   language rather than drop them in front of a blank URL bar.
-16. **Session persistence (idea).** Save every analyzed target as a session (its map,
-   findings and verdicts) and list past targets in a left-hand sidebar. Clicking a URL you
-   have already analyzed reopens its full session instead of starting over. This is the data
-   backbone the report and any later diff mode rely on.
+15. **Guided first run (done).** An interactive two-part walkthrough onboards a newcomer in
+   plain language. Before any analysis it spotlights the target field and the Analyse button
+   on the empty home; once results appear it starts on its own and spotlights the real OWASP
+   map, the noise legend and the findings, teaching how to read the map and run a test. Each
+   part opens on the first visit and is reopenable from a Guide button that replays whichever
+   part fits the current screen.
+16. **Session persistence (done).** Every completed analysis is saved on the server (one JSON
+   per analysis under a persistent data volume) and listed in a left-hand history drawer;
+   clicking one reopens its full session instead of starting over, and the home starts empty.
+   This is the data backbone the report and any later diff mode rely on. What remains around
+   it: grouping sessions into projects (item 17) and a diff mode between two scans of one
+   target.
 17. **Projects (idea).** Group several targets under one project, since a real test usually
    spans more than one host or subdomain. The map and the report then cover the whole project
    scope, not a single URL, and the sidebar organizes sessions by project.
