@@ -111,10 +111,23 @@ def _call(method, *args, **kw):
         raise
 
 
+# Reliable, architecture-independent bind command shells, best first. A bind payload
+# opens the shell on the target and Prowl connects in, so nothing has to call back to the
+# NATed container. The module's own default is often a reverse payload that needs an
+# LHOST Prowl cannot provide, which is why an explicit bind payload is chosen.
+_BIND_PREFERENCE = [
+    "cmd/unix/bind_netcat",
+    "cmd/unix/bind_perl",
+    "cmd/unix/bind_ruby",
+    "cmd/unix/bind_awk",
+    "cmd/unix/bind_python",
+    "generic/shell_bind_tcp",
+]
+
+
 def bind_payload_for(fullname):
-    """Pick a bind payload the module supports, so the exploited target does not have to
-    call back to Prowl (which sits behind the container's NAT). Returns a payload
-    refname, or None to let the module use its own default."""
+    """Pick a bind payload the module supports. Returns a payload refname, or None to let
+    the module use its own default."""
     mtype, _, refname = fullname.partition("/")
     try:
         res = _call("module.compatible_payloads", mtype, refname)
@@ -123,10 +136,21 @@ def bind_payload_for(fullname):
     payloads = []
     if isinstance(res, dict):
         payloads = res.get("payloads") or res.get("result") or []
-    # Prefer a bind shell, then any bind payload, then leave it to the module default.
+    payloads = [p.replace("payload/", "") for p in payloads]
+    pset = set(payloads)
+    # 1. A preferred reliable unix bind command shell, in order.
+    for pref in _BIND_PREFERENCE:
+        if pref in pset:
+            return pref
+    # 2. Any architecture-independent unix bind command shell.
     for p in payloads:
-        if "bind" in p and "shell" in p:
+        if p.startswith("cmd/unix/bind_"):
             return p
+    # 3. A generic bind shell.
+    for p in payloads:
+        if "bind" in p and p.startswith("generic/"):
+            return p
+    # 4. Any bind payload at all (last resort; may be architecture-specific).
     for p in payloads:
         if "bind" in p:
             return p
