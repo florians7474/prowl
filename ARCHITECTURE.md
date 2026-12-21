@@ -279,8 +279,11 @@ user sees, then the real capability wired in behind each door.
    in the Server view. Follow-up: feed those CVEs to the Pounce brick exactly like the web
    CVEs from Nuclei, so a vulnerable service maps straight to its Metasploit module as the
    loudest, confirm-before-launch step.
-11. **Session report (idea).** Turn a full session into one exportable report that pulls
-   together everything the session now produces. Planned contents:
+11. **Session report (basic version done, enrichment to do).** A basic exportable report
+   already ships: the "Export report" button builds a self-contained, printable HTML page
+   (print to PDF from the browser) with the target, the detected technologies, and the tested
+   findings grouped by OWASP category, each with its verdict, severity, summary, impact and
+   fix. What is left is to enrich it toward the full contents below. Planned contents:
    - *Executive summary:* the target, the scope actually covered, and a count of confirmed
      findings by severity, readable by a non-technical reader.
    - *The map:* the site tree plus the server-side services from nmap, so the reader sees

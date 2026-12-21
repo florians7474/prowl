@@ -174,7 +174,7 @@ Prowl ships as a self-contained container: the engine plus the open source tools
 
 **Roadmap.** What is left, in order:
 
-1. **Exportable session report** — turn a finished session into a shareable summary: the target, the detected technologies, the whole analyzed surface (web pages and server services), the findings by category with their evidence and fixes, and any session obtained, exportable to HTML and PDF, bilingual.
+1. **Richer session report** — a basic exportable report already ships (a printable, self-contained HTML page with the target, the technologies, and the tested findings by OWASP category with their verdicts, severity, impact and fix). What is left is to enrich it: an executive summary with a severity count, the full analyzed surface (the site map plus the server services from nmap), the exploitation and credential sessions obtained, and the discovery trail.
 2. **Guidance brain** — the real differentiator: on top of the same map, prioritize the doors (where to start, highest value first) and chain findings into attack scenarios, powered by a local, sovereign model pointed at any OpenAI-compatible endpoint on the operator's own hardware.
 3. **Catalog breadth** — fill out the web attack catalog toward the full landscape taught on training platforms: command injection, file upload to web shell, path traversal and LFI/RFI, SSRF, SSTI, XXE, insecure deserialization, JWT and session attacks, open redirect and CORS, and more.
 4. **Session persistence and projects** — save every analyzed target as a reopenable session in a sidebar, and group targets under projects, the data backbone the report and a later diff mode rely on.
