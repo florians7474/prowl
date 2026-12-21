@@ -1286,7 +1286,9 @@ function exportReport() {
   }
   // Meaningful surface: drop static assets and crawl/encoding noise, then cap.
   const isAsset = (u) => /\.(?:js|css|png|jpe?g|gif|svg|webp|ico|woff2?|ttf|eot|map|mp4|webm|zip)(?:[?#]|$)/i.test(u);
-  const isNoise = (u) => /%27|%60|%5c|%c3|%cu|&quot|["'`]/i.test(u);
+  // Drop crawl/encoding noise: encoded quotes and separators, double-encoded
+  // params, truncated &amp artifacts, and JavaScript captured as a URL.
+  const isNoise = (u) => /%27|%60|%5c|%26|%3d|%2b|&quot|&amp(?![a-z])|[{}();"'`]/i.test(u);
   const clean = pages.filter((u) => !isAsset(u) && !isNoise(u));
   // Surface the testable pages first (query parameters, admin/login paths) so the
   // capped list shows what matters, not an alphabetical slice.
