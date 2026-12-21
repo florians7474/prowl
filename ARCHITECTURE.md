@@ -375,10 +375,26 @@ user sees, then the real capability wired in behind each door.
    whose default route is a VPN gateway), as the deployment doc already describes; this feature
    centralizes it inside the tool. Scope: for authorized testing from a controlled vantage, not
    for striking a target without a trace.
-22. **Done since this list was written.** The authorization gate, live interception (via the
+22. **Weak-credential testing (next).** The counterpart to Pounce for authentication services
+   that have no shell-opening exploit but are still a real way in. A service with known CVEs and
+   no exploit module (SSH, FTP, Telnet, MySQL, PostgreSQL, SMB, VNC) gets a loud,
+   confirm-before-launch step that tries a small built-in list of common weak and default
+   credentials through Metasploit's matching `*_login` auxiliary module. On success it reports
+   the valid credentials, and where the login opens a session (SSH, Telnet) it hands back the
+   same interactive terminal as Pounce. It is decided at analysis time like the exploit step, so
+   the step appears only on services it can actually test, and it is marked as the loudest,
+   brute-force action. This is what gives the informational CVE findings (SSH, MySQL) a real,
+   honest next action.
+23. **Done since this list was written.** The authorization gate, live interception (via the
    built-in capture proxy), the known-vulnerability cross-reference by detected version, the
-   CSRF test, the WordPress and file-upload checks, the session-cookie analysis, and taking the
-   authenticated session in one click from a captured request.
+   CSRF test, the WordPress and file-upload checks, the session-cookie analysis, taking the
+   authenticated session in one click from a captured request, and the full **Pounce
+   exploitation chain**: Metasploit bundled in the image and driven over a local `msfrpcd` RPC;
+   correlation of a finding to its module by CVE, by technology and by open service or port; a
+   forced unix bind payload so the exploit lands from behind the container NAT; an interactive
+   root terminal in the interface on a landed session; and gating so the exploit step is offered
+   only where a shell-opening module actually exists, with services that have none filed as
+   informational CVE findings.
 
 ### Implementation notes
 
@@ -391,7 +407,8 @@ user sees, then the real capability wired in behind each door.
   with a no-cache header so an update is never masked by a stale browser copy.
 - **API:** `POST /api/analyze` (Phase 1), `GET /api/catalog` and `GET /api/capabilities`
   (what the UI can render and run), `POST /api/test` (one guided step, takes `lang`),
-  `POST /api/repeat` (Repeater) and `POST /api/intrude` (Intruder).
+  `POST /api/repeat` (Repeater), `POST /api/intrude` (Intruder) and `POST /api/session`
+  (run a command in a live Metasploit session, for the interactive terminal).
 - **Localization:** English is canonical in the HTML, `app.js` and the catalog; the
   French overlay lives in `web/i18n.js`, and the engine returns verdicts in the language
   `/api/test` is given.

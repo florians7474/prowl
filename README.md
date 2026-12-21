@@ -172,10 +172,13 @@ Prowl ships as a self-contained container: the engine plus the open source tools
 
 **Roadmap.** What is left, in order:
 
-1. **Exportable session report** — turn a finished session into a shareable summary: the target, the detected technologies, the findings by category, and the confirmed verdicts with their evidence.
-2. **Authenticated testing** — carry a user-supplied session through both phases to reach the private area behind a login.
-3. **Authorization gate** — require an explicit scope confirmation before any active test.
-4. **Live interception** (mitmproxy) — a true intercepting proxy to pause and modify requests as they happen, extending the Repeater into Burp's Proxy.
+1. **Weak-credential testing** — the counterpart to the exploit step for authentication services (SSH, FTP, Telnet, MySQL, PostgreSQL, SMB, VNC) that have known CVEs but no shell-opening exploit. A loud, confirm-before-launch step that tries a small list of common weak and default credentials through Metasploit's matching login module; on success it reports the valid credentials, and where the login opens a session it hands back the same interactive terminal. This gives the informational CVE findings a real next action.
+2. **Exportable session report** — turn a finished session into a shareable summary: the target, the detected technologies, the whole analyzed surface (web pages and server services), the findings by category with their evidence and fixes, and any session obtained, exportable to HTML and PDF, bilingual.
+3. **Guidance brain** — the real differentiator: on top of the same map, prioritize the doors (where to start, highest value first) and chain findings into attack scenarios, powered by a local, sovereign model pointed at any OpenAI-compatible endpoint on the operator's own hardware.
+4. **Catalog breadth** — fill out the web attack catalog toward the full landscape taught on training platforms: command injection, file upload to web shell, path traversal and LFI/RFI, SSRF, SSTI, XXE, insecure deserialization, JWT and session attacks, open redirect and CORS, and more.
+5. **Session persistence and projects** — save every analyzed target as a reopenable session in a sidebar, and group targets under projects, the data backbone the report and a later diff mode rely on.
+
+Already shipped, among others: the full exploitation chain described above, authenticated testing, the authorization gate, live request capture, the known-vulnerability cross-reference, and the deep page-discovery and server-surface (nmap) analysis.
 
 ---
 
