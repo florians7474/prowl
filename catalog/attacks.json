@@ -93,6 +93,34 @@
       "noise": "moderate",
       "explanation": "Inject a script payload into the parameter to test whether it executes in the browser instead of being treated as text.",
       "status": "planned"
+    },
+    {
+      "id": "open_redirect",
+      "name": "Open redirect",
+      "noise": "silent",
+      "explanation": "Point a redirect parameter at an outside address to test whether the site sends the browser there.",
+      "status": "planned"
+    },
+    {
+      "id": "path_traversal",
+      "name": "Path traversal / LFI",
+      "noise": "moderate",
+      "explanation": "Walk the path (../../etc/passwd) through the parameter to test whether files outside the web root can be read.",
+      "status": "planned"
+    },
+    {
+      "id": "cmdi_param",
+      "name": "Command injection",
+      "noise": "moderate",
+      "explanation": "Inject an OS command into the parameter to test whether the server runs it.",
+      "status": "planned"
+    },
+    {
+      "id": "ssti_param",
+      "name": "Template injection (SSTI)",
+      "noise": "moderate",
+      "explanation": "Inject a template expression into the parameter to test whether the server evaluates it.",
+      "status": "planned"
     }
   ],
   "form": [
@@ -129,6 +157,27 @@
       "name": "Cross-site scripting",
       "noise": "moderate",
       "explanation": "Submit a script payload in the fields to test whether it is reflected or stored and then executes in a browser.",
+      "status": "planned"
+    },
+    {
+      "id": "path_traversal_fields",
+      "name": "Path traversal / LFI",
+      "noise": "moderate",
+      "explanation": "Submit a path-traversal payload in the fields to test whether files outside the web root can be read.",
+      "status": "planned"
+    },
+    {
+      "id": "cmdi_fields",
+      "name": "Command injection",
+      "noise": "moderate",
+      "explanation": "Submit an OS command in the fields to test whether the server runs it.",
+      "status": "planned"
+    },
+    {
+      "id": "ssti_fields",
+      "name": "Template injection (SSTI)",
+      "noise": "moderate",
+      "explanation": "Submit a template expression in the fields to test whether the server evaluates it.",
       "status": "planned"
     }
   ],

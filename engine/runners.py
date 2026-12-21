@@ -375,6 +375,78 @@ GUIDANCE = {
                    "et par compte, et exigez l'authentification multifacteur."),
         },
     },
+    "cmdi": {
+        "severity": "Critical",
+        "impact": {
+            "en": ("An attacker can run operating-system commands on the server through this input: "
+                   "read or change any file, pivot into the internal network, or take over the machine."),
+            "fr": ("Un attaquant peut exécuter des commandes système sur le serveur via cette entrée : "
+                   "lire ou modifier n'importe quel fichier, rebondir dans le réseau interne, ou prendre "
+                   "le contrôle de la machine."),
+        },
+        "fix": {
+            "en": ("Never pass user input to a shell. Call programs directly with an argument array "
+                   "(no shell), validate against a strict allow-list, and strip shell metacharacters."),
+            "fr": ("Ne passez jamais l'entrée utilisateur à un shell. Appelez les programmes directement "
+                   "avec un tableau d'arguments (sans shell), validez contre une liste blanche stricte, "
+                   "et retirez les métacaractères du shell."),
+        },
+    },
+    "lfi": {
+        "severity": "High",
+        "impact": {
+            "en": ("An attacker can read files outside the web root by walking the path "
+                   "(../../etc/passwd): source code, configuration, credentials — and in some setups "
+                   "include and execute files."),
+            "fr": ("Un attaquant peut lire des fichiers hors de la racine web en remontant le chemin "
+                   "(../../etc/passwd) : code source, configuration, identifiants — et selon la "
+                   "configuration, inclure et exécuter des fichiers."),
+        },
+        "fix": {
+            "en": ("Never build a file path from user input. Map requests to a fixed allow-list of "
+                   "files, reject any path containing '..' or an absolute path, and resolve then verify "
+                   "the final path stays inside the intended directory."),
+            "fr": ("Ne construisez jamais un chemin de fichier à partir de l'entrée utilisateur. Associez "
+                   "les requêtes à une liste blanche fixe de fichiers, rejetez tout chemin contenant "
+                   "« .. » ou absolu, et résolvez puis vérifiez que le chemin final reste dans le dossier prévu."),
+        },
+    },
+    "ssti": {
+        "severity": "Critical",
+        "impact": {
+            "en": ("The input is evaluated by the server's template engine, so an attacker can run "
+                   "template code and usually full server-side code: read data, execute commands, "
+                   "take over the server."),
+            "fr": ("L'entrée est évaluée par le moteur de templates du serveur, donc un attaquant peut "
+                   "exécuter du code de template et généralement du code côté serveur complet : lire des "
+                   "données, exécuter des commandes, prendre le contrôle du serveur."),
+        },
+        "fix": {
+            "en": ("Never put user input into a template that is then evaluated. Pass it as data to a "
+                   "pre-compiled template, use a sandboxed or logic-less engine, and escape on output."),
+            "fr": ("Ne mettez jamais l'entrée utilisateur dans un template ensuite évalué. Passez-la "
+                   "comme donnée à un template pré-compilé, utilisez un moteur sans logique ou en bac à "
+                   "sable, et échappez à l'affichage."),
+        },
+    },
+    "open_redirect": {
+        "severity": "Medium",
+        "impact": {
+            "en": ("The site redirects to a URL taken from the input, so an attacker can send a link on "
+                   "the real domain that lands the victim on a site they control — used for phishing and "
+                   "to steal OAuth tokens."),
+            "fr": ("Le site redirige vers une URL prise dans l'entrée, donc un attaquant peut envoyer un "
+                   "lien sur le vrai domaine qui amène la victime sur un site qu'il contrôle — utilisé "
+                   "pour le phishing et pour voler des jetons OAuth."),
+        },
+        "fix": {
+            "en": ("Don't redirect to a raw user-supplied URL. Redirect only to an allow-list of paths, "
+                   "or to relative paths on your own domain, and reject absolute or protocol-relative targets."),
+            "fr": ("Ne redirigez pas vers une URL brute fournie par l'utilisateur. Redirigez uniquement "
+                   "vers une liste blanche de chemins, ou vers des chemins relatifs sur votre propre "
+                   "domaine, et rejetez les cibles absolues ou relatives au protocole."),
+        },
+    },
 }
 
 
@@ -2831,6 +2903,260 @@ def cred_test(url, probe=None):
 
 # ---- dispatch ----
 
+# ---- Injection families: command injection, path traversal, SSTI, open redirect ----
+# These attach to the existing query_param and form findings (any injectable input).
+
+def _query_params(u):
+    p = urlparse(u)
+    return p, parse_qs(p.query)
+
+
+def _send_param(p, params, name, payload):
+    """GET the URL with `payload` placed in parameter `name`; don't follow redirects."""
+    probe = {k: v[:] for k, v in params.items()}
+    probe[name] = [payload]
+    test_url = urlunparse(p._replace(query=urlencode(probe, doseq=True)))
+    try:
+        return requests.get(test_url, timeout=15, headers=_hdrs(), allow_redirects=False), test_url
+    except requests.RequestException:
+        return None, test_url
+
+
+def _send_field(action, method, fields, name, payload):
+    data = {f: "test" for f in fields}
+    data[name] = payload
+    try:
+        if (method or "get").lower() == "post":
+            return requests.post(action, data=data, timeout=15, headers=_hdrs(), allow_redirects=False)
+        return requests.get(action, params=data, timeout=15, headers=_hdrs(), allow_redirects=False)
+    except requests.RequestException:
+        return None
+
+
+_CMDI_PAYLOADS = [";id", "|id", "&&id", "`id`", "$(id)", "; cat /etc/passwd"]
+_CMDI_RE = re.compile(r"uid=\d+\([a-z_]+\)\s+gid=\d+|root:[^:]*:0:0:")
+
+
+def _cmdi_report(lang, name, payload, hit_url):
+    return _result(
+        "present",
+        L(lang,
+          f"A command injected through {name} ran on the server: the response carries the output of a "
+          "system command. This is command injection — the input reaches a shell.",
+          f"Une commande injectée via {name} s'est exécutée sur le serveur : la réponse contient la sortie "
+          "d'une commande système. C'est de l'injection de commande — l'entrée atteint un shell."),
+        f"Payload {payload!r} in {name} returned command output.",
+        reproduce=_repro(["curl", hit_url]) if hit_url else None,
+        explain=L(lang,
+                  f"Prowl added {payload!r} to the input. The server ran it as a shell command and returned "
+                  "its output (a uid/gid line or an /etc/passwd row), which proves the input is executed.",
+                  f"Prowl a ajouté {payload!r} à l'entrée. Le serveur l'a exécuté comme commande shell et a "
+                  "renvoyé sa sortie (une ligne uid/gid ou une ligne d'/etc/passwd), ce qui prouve que l'entrée est exécutée."),
+        **G(lang, "cmdi"),
+    )
+
+
+def cmdi_param(url, probe=None):
+    lang = (probe or {}).get("_lang", "en")
+    p, params = _query_params(url)
+    if not params:
+        return _result("inconclusive", L(lang, "This URL has no query parameters to test.",
+                                         "Cette URL n'a aucun paramètre de requête à tester."))
+    for name in params:
+        for payload in _CMDI_PAYLOADS:
+            r, test_url = _send_param(p, params, name, payload)
+            if r is not None and _CMDI_RE.search(r.text or ""):
+                return _cmdi_report(lang, name, payload, test_url)
+    return _result("not_present",
+                   L(lang, "No command output came back, so command injection through these parameters is unlikely.",
+                     "Aucune sortie de commande n'est revenue, donc une injection de commande par ces paramètres est peu probable."),
+                   "No uid/passwd signature in any response.")
+
+
+def cmdi_fields(url, probe=None):
+    probe = probe or {}
+    lang = probe.get("_lang", "en")
+    action = probe.get("action") or probe.get("page") or url
+    fields = [f for f in (probe.get("fields") or []) if f]
+    if not fields:
+        return _result("inconclusive", L(lang, "This form has no fields to test.", "Ce formulaire n'a aucun champ à tester."))
+    for name in fields:
+        for payload in _CMDI_PAYLOADS:
+            r = _send_field(action, probe.get("method"), fields, name, payload)
+            if r is not None and _CMDI_RE.search(r.text or ""):
+                return _cmdi_report(lang, name, payload, None)
+    return _result("not_present",
+                   L(lang, "No command output came back, so command injection through these fields is unlikely.",
+                     "Aucune sortie de commande n'est revenue, donc une injection de commande par ces champs est peu probable."),
+                   "No uid/passwd signature in any response.")
+
+
+_LFI_PAYLOADS = ["../../../../../../etc/passwd", "....//....//....//....//etc/passwd",
+                 "..%2f..%2f..%2f..%2f..%2f..%2fetc%2fpasswd", "/etc/passwd"]
+_LFI_RE = re.compile(r"root:[^:]*:0:0:[^:]*:/")
+
+
+def _lfi_report(lang, name, payload, hit_url):
+    return _result(
+        "present",
+        L(lang,
+          f"A path-traversal payload in {name} returned the contents of /etc/passwd. The server reads a file "
+          "whose path comes from the input, so files outside the web root are reachable.",
+          f"Un payload de traversée de chemin dans {name} a renvoyé le contenu d'/etc/passwd. Le serveur lit un "
+          "fichier dont le chemin vient de l'entrée, donc des fichiers hors de la racine web sont accessibles."),
+        f"Payload {payload!r} in {name} returned an /etc/passwd row.",
+        reproduce=_repro(["curl", hit_url]) if hit_url else None,
+        explain=L(lang,
+                  "The ../ sequences climb out of the web directory up to the filesystem root, then down to "
+                  "/etc/passwd. Seeing the 'root:x:0:0:' line proves the file was read and returned.",
+                  "Les séquences ../ remontent hors du dossier web jusqu'à la racine du système, puis vers "
+                  "/etc/passwd. Voir la ligne « root:x:0:0: » prouve que le fichier a été lu et renvoyé."),
+        **G(lang, "lfi"),
+    )
+
+
+def path_traversal(url, probe=None):
+    lang = (probe or {}).get("_lang", "en")
+    p, params = _query_params(url)
+    if not params:
+        return _result("inconclusive", L(lang, "This URL has no query parameters to test.",
+                                         "Cette URL n'a aucun paramètre de requête à tester."))
+    for name in params:
+        for payload in _LFI_PAYLOADS:
+            r, test_url = _send_param(p, params, name, payload)
+            if r is not None and _LFI_RE.search(r.text or ""):
+                return _lfi_report(lang, name, payload, test_url)
+    return _result("not_present",
+                   L(lang, "No file contents leaked, so path traversal through these parameters is unlikely.",
+                     "Aucun contenu de fichier n'a fuité, donc une traversée de chemin par ces paramètres est peu probable."),
+                   "No /etc/passwd signature in any response.")
+
+
+def path_traversal_fields(url, probe=None):
+    probe = probe or {}
+    lang = probe.get("_lang", "en")
+    action = probe.get("action") or probe.get("page") or url
+    fields = [f for f in (probe.get("fields") or []) if f]
+    if not fields:
+        return _result("inconclusive", L(lang, "This form has no fields to test.", "Ce formulaire n'a aucun champ à tester."))
+    for name in fields:
+        for payload in _LFI_PAYLOADS:
+            r = _send_field(action, probe.get("method"), fields, name, payload)
+            if r is not None and _LFI_RE.search(r.text or ""):
+                return _lfi_report(lang, name, payload, None)
+    return _result("not_present",
+                   L(lang, "No file contents leaked, so path traversal through these fields is unlikely.",
+                     "Aucun contenu de fichier n'a fuité, donc une traversée de chemin par ces champs est peu probable."),
+                   "No /etc/passwd signature in any response.")
+
+
+_SSTI_A, _SSTI_B = 1009, 1013
+_SSTI_PROD = str(_SSTI_A * _SSTI_B)  # 1022117 — unlikely to appear by chance
+_SSTI_PAYLOADS = [f"${{{_SSTI_A}*{_SSTI_B}}}", f"{{{{{_SSTI_A}*{_SSTI_B}}}}}",
+                  f"#{{{_SSTI_A}*{_SSTI_B}}}", f"<%= {_SSTI_A}*{_SSTI_B} %>",
+                  f"${{{{{_SSTI_A}*{_SSTI_B}}}}}"]
+
+
+def _ssti_report(lang, name, payload, hit_url):
+    return _result(
+        "present",
+        L(lang,
+          f"A template expression injected into {name} was evaluated by the server: it returned "
+          f"{_SSTI_PROD}, the computed product. This is server-side template injection.",
+          f"Une expression de template injectée dans {name} a été évaluée par le serveur : il a renvoyé "
+          f"{_SSTI_PROD}, le produit calculé. C'est de l'injection de template côté serveur."),
+        f"Payload {payload!r} in {name} evaluated to {_SSTI_PROD}.",
+        reproduce=_repro(["curl", hit_url]) if hit_url else None,
+        explain=L(lang,
+                  f"Prowl sent {payload!r}. A plain reflection would echo the text as-is; instead the response "
+                  f"contains {_SSTI_PROD} = {_SSTI_A}×{_SSTI_B}, so the template engine evaluated the expression.",
+                  f"Prowl a envoyé {payload!r}. Une simple réflexion renverrait le texte tel quel ; au lieu de ça "
+                  f"la réponse contient {_SSTI_PROD} = {_SSTI_A}×{_SSTI_B}, donc le moteur de templates a évalué l'expression."),
+        **G(lang, "ssti"),
+    )
+
+
+def ssti_param(url, probe=None):
+    lang = (probe or {}).get("_lang", "en")
+    p, params = _query_params(url)
+    if not params:
+        return _result("inconclusive", L(lang, "This URL has no query parameters to test.",
+                                         "Cette URL n'a aucun paramètre de requête à tester."))
+    for name in params:
+        for payload in _SSTI_PAYLOADS:
+            r, test_url = _send_param(p, params, name, payload)
+            if r is not None and _SSTI_PROD in (r.text or ""):
+                return _ssti_report(lang, name, payload, test_url)
+    return _result("not_present",
+                   L(lang, "No template expression was evaluated, so template injection through these parameters is unlikely.",
+                     "Aucune expression de template n'a été évaluée, donc une injection de template par ces paramètres est peu probable."),
+                   f"{_SSTI_PROD} did not appear in any response.")
+
+
+def ssti_fields(url, probe=None):
+    probe = probe or {}
+    lang = probe.get("_lang", "en")
+    action = probe.get("action") or probe.get("page") or url
+    fields = [f for f in (probe.get("fields") or []) if f]
+    if not fields:
+        return _result("inconclusive", L(lang, "This form has no fields to test.", "Ce formulaire n'a aucun champ à tester."))
+    for name in fields:
+        for payload in _SSTI_PAYLOADS:
+            r = _send_field(action, probe.get("method"), fields, name, payload)
+            if r is not None and _SSTI_PROD in (r.text or ""):
+                return _ssti_report(lang, name, payload, None)
+    return _result("not_present",
+                   L(lang, "No template expression was evaluated, so template injection through these fields is unlikely.",
+                     "Aucune expression de template n'a été évaluée, donc une injection de template par ces champs est peu probable."),
+                   f"{_SSTI_PROD} did not appear in any response.")
+
+
+_REDIR_PARAMS = {"next", "url", "redirect", "redir", "return", "returnurl", "return_url", "goto",
+                 "dest", "destination", "continue", "r", "u", "target", "redirect_uri", "callback",
+                 "link", "out", "to", "returnto", "return_to"}
+_REDIR_CANARY = "prowl-redirect.example"
+_REDIR_PAYLOADS = [f"https://{_REDIR_CANARY}/", f"//{_REDIR_CANARY}/"]
+
+
+def open_redirect(url, probe=None):
+    lang = (probe or {}).get("_lang", "en")
+    p, params = _query_params(url)
+    targets = [n for n in params if n.lower() in _REDIR_PARAMS]
+    if not targets:
+        return _result("not_present",
+                       L(lang, "No parameter looks like a redirect target, so open redirect does not apply here.",
+                         "Aucun paramètre ne ressemble à une cible de redirection, donc l'open redirect ne s'applique pas ici."),
+                       "No redirect-like parameter name among: " + ", ".join(params) if params else "no parameters.")
+    for name in targets:
+        for payload in _REDIR_PAYLOADS:
+            r, test_url = _send_param(p, params, name, payload)
+            if r is None or r.status_code not in (301, 302, 303, 307, 308):
+                continue
+            loc = r.headers.get("Location", "")
+            host = urlparse(loc if "//" in loc else "//" + loc).netloc.lower()
+            if host.endswith(_REDIR_CANARY):
+                return _result(
+                    "present",
+                    L(lang,
+                      f"The {name} parameter controls where the site redirects: Prowl set it to an outside "
+                      f"address and the server sent a redirect straight there ({loc}). This is an open redirect.",
+                      f"Le paramètre {name} contrôle la redirection du site : Prowl l'a réglé sur une adresse "
+                      f"externe et le serveur a renvoyé une redirection directe vers elle ({loc}). C'est un open redirect."),
+                    f"{name}={payload} produced a {r.status_code} redirect to {loc}.",
+                    reproduce=_repro(["curl", "-i", test_url]),
+                    explain=L(lang,
+                              "The server copies the parameter into the Location header without checking it, so any "
+                              "external URL works — an attacker sends a link on your domain that bounces to theirs.",
+                              "Le serveur copie le paramètre dans l'en-tête Location sans le vérifier, donc n'importe "
+                              "quelle URL externe fonctionne — un attaquant envoie un lien sur votre domaine qui rebondit vers le sien."),
+                    **G(lang, "open_redirect"),
+                )
+    return _result("not_present",
+                   L(lang, "The redirect parameters did not send the browser to an outside address, so open redirect is unlikely.",
+                     "Les paramètres de redirection n'ont pas envoyé le navigateur vers une adresse externe, donc l'open redirect est peu probable."),
+                   "No redirect to the canary host.")
+
+
 RUNNERS = {
     ("query_param", "reflection_check"): reflection_check,
     ("service_cve", "cve_confirm"): cve_confirm,
@@ -2838,6 +3164,13 @@ RUNNERS = {
     ("service_cve", "cred_test"): cred_test,
     ("query_param", "xss_param"): xss_param,
     ("query_param", "sqli_param"): sqli_param,
+    ("query_param", "cmdi_param"): cmdi_param,
+    ("query_param", "path_traversal"): path_traversal,
+    ("query_param", "ssti_param"): ssti_param,
+    ("query_param", "open_redirect"): open_redirect,
+    ("form", "cmdi_fields"): cmdi_fields,
+    ("form", "path_traversal_fields"): path_traversal_fields,
+    ("form", "ssti_fields"): ssti_fields,
     ("admin_endpoint", "exposure_check"): exposure_check,
     ("admin_endpoint", "default_credentials"): admin_default_credentials,
     ("admin_endpoint", "brute_force"): admin_brute_force,
@@ -2873,6 +3206,13 @@ def runnable_now():
     caps = [
         ("query_param", "reflection_check"),  # pure Python, always available
         ("query_param", "xss_param"),
+        ("query_param", "cmdi_param"),
+        ("query_param", "path_traversal"),
+        ("query_param", "ssti_param"),
+        ("query_param", "open_redirect"),
+        ("form", "cmdi_fields"),
+        ("form", "path_traversal_fields"),
+        ("form", "ssti_fields"),
         ("admin_endpoint", "exposure_check"),
         ("admin_endpoint", "default_credentials"),
         ("admin_endpoint", "brute_force"),
