@@ -378,6 +378,52 @@ def analyze(target_url: str, auth=None, discovery=None) -> dict:
             )
         )
 
+    # ---- A05: XML endpoints (XXE candidates) ----
+    # XXE only applies where the server parses XML, so flag the endpoints that do:
+    # a response that is itself XML, and the classic XML-RPC endpoint. The OOB test
+    # then confirms whether external entities are actually resolved.
+    xxe_seen = set()
+    main_ctype = headers.get("content-type", "").lower()
+    if "xml" in main_ctype:
+        xxe_seen.add(final_url)
+        findings.append(
+            Finding(
+                type="xxe",
+                owasp="A05",
+                title="XML endpoint (XXE candidate)",
+                title_fr="Endpoint XML (candidat XXE)",
+                entry_point=final_url,
+                description="This endpoint speaks XML. If its parser resolves external entities, a submitted document can make the server read local files or call internal URLs.",
+                description_fr="Cet endpoint parle XML. Si son parseur résout les entités externes, un document soumis peut forcer le serveur à lire des fichiers locaux ou à appeler des URL internes.",
+                evidence="Content-Type: " + main_ctype,
+                attacks=_attacks_for("xxe"),
+                probe={"endpoint": final_url},
+            )
+        )
+    try:
+        origin = parsed.scheme + "://" + parsed.netloc
+        xr = sess.get(origin + "/xmlrpc.php", timeout=8)
+        xr_ctype = xr.headers.get("Content-Type", "").lower()
+        xr_txt = (xr.text or "")[:400].lower()
+        if (origin + "/xmlrpc.php") not in xxe_seen and xr.status_code in (200, 405) \
+                and ("xml-rpc" in xr_txt or "xmlrpc" in xr_txt or "xml" in xr_ctype):
+            findings.append(
+                Finding(
+                    type="xxe",
+                    owasp="A05",
+                    title="XML-RPC endpoint (XXE candidate)",
+                    title_fr="Endpoint XML-RPC (candidat XXE)",
+                    entry_point=origin + "/xmlrpc.php",
+                    description="An XML-RPC endpoint is exposed. It parses XML request bodies, a classic place for XXE when external entities are not disabled.",
+                    description_fr="Un endpoint XML-RPC est exposé. Il parse des corps de requête XML, un endroit classique pour le XXE quand les entités externes ne sont pas désactivées.",
+                    evidence="/xmlrpc.php responded " + str(xr.status_code),
+                    attacks=_attacks_for("xxe"),
+                    probe={"endpoint": origin + "/xmlrpc.php"},
+                )
+            )
+    except requests.RequestException:
+        pass
+
     # ---- A05 / A07 / A08: forms on the homepage ----
     findings.extend(_extract_forms(scraper.forms, final_url))
 

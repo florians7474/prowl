@@ -121,6 +121,13 @@
       "noise": "moderate",
       "explanation": "Inject a template expression into the parameter to test whether the server evaluates it.",
       "status": "planned"
+    },
+    {
+      "id": "ssrf_param",
+      "name": "Server-side request forgery (SSRF)",
+      "noise": "moderate",
+      "explanation": "Plant a unique callback URL in each parameter; if the server fetches it, Prowl's own listener records the hit and confirms the server can be steered to request URLs the input controls.",
+      "status": "planned"
     }
   ],
   "form": [
@@ -178,6 +185,22 @@
       "name": "Template injection (SSTI)",
       "noise": "moderate",
       "explanation": "Submit a template expression in the fields to test whether the server evaluates it.",
+      "status": "planned"
+    },
+    {
+      "id": "ssrf_fields",
+      "name": "Server-side request forgery (SSRF)",
+      "noise": "moderate",
+      "explanation": "Plant a unique callback URL in each form field; a callback to Prowl's listener confirms the server fetches URLs taken from the submitted values.",
+      "status": "planned"
+    }
+  ],
+  "xxe": [
+    {
+      "id": "xxe_probe",
+      "name": "XML external entity (XXE)",
+      "noise": "moderate",
+      "explanation": "Post an XML document declaring an external entity that points at a unique callback URL; if the parser resolves it, the server calls back to Prowl and confirms external entities are processed.",
       "status": "planned"
     }
   ],

@@ -337,12 +337,12 @@ user sees, then the real capability wired in behind each door.
    landscape that training platforms like TryHackMe and HackTheBox teach. These all fit the
    ten OWASP categories already shown, so this fills the shelves rather than reshaping the
    structure, and each attack keeps its ordered noise level. Techniques to add:
-   - **Command injection** (OS command injection).
+   - **Command injection** (OS command injection) (done).
    - **File upload to web shell** (malicious upload leading to code execution).
-   - **Local file inclusion / path traversal** (and remote file inclusion).
-   - **Server-Side Request Forgery (SSRF)**.
-   - **Server-Side Template Injection (SSTI)**.
-   - **XML External Entity (XXE)**.
+   - **Local file inclusion / path traversal** (done) (and remote file inclusion).
+   - **Server-Side Request Forgery (SSRF)** (done, confirmed out-of-band).
+   - **Server-Side Template Injection (SSTI)** (done).
+   - **XML External Entity (XXE)** (done, confirmed out-of-band).
    - **Insecure deserialization**.
    - **Session and JWT attacks** (token tampering, weak or none algorithms, fixation).
    - **Cross-Site Request Forgery (CSRF)** (done).
@@ -350,6 +350,16 @@ user sees, then the real capability wired in behind each door.
    - **Race conditions**.
    - **HTTP request smuggling**.
    - **Subdomain takeover** (extends the amass/subfinder recon).
+
+   *Out-of-band confirmation (done).* Blind SSRF and XXE never appear in the response, so Prowl
+   confirms them out-of-band: a callback route (`/oob/{token}`) on the engine's own port acts
+   as the collaborator server, with no extra service, port or configuration. Each test mints a
+   token, plants a callback URL whose path encodes the injection point, and polls for the hit;
+   the callback base is the address the operator reached Prowl by, so a target on the same
+   network confirms itself. A missing callback is reported as "not confirmed", never a false
+   clean, since a target with no route back to Prowl cannot call back even when vulnerable.
+   Tokens are capped and expire, and only tokens Prowl minted are recorded, so the sink is
+   inert for anyone who stumbles onto it.
 19. **API and GraphQL testing (idea).** Go beyond page-based testing to the APIs behind
    modern apps. Detect and map REST and GraphQL endpoints (GraphQL introspection when it is
    open), then run the guided checks that fit them: broken object-level authorization,

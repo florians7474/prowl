@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -25,6 +25,7 @@ import proxy as capture
 import msfrpc
 import store
 import guidance
+import oob
 
 ROOT = Path(__file__).resolve().parent.parent
 WEB_DIR = ROOT / "web"
@@ -50,6 +51,26 @@ class AnalyzeRequest(BaseModel):
     url: str
     auth: dict | None = None
     discovery: dict | None = None
+
+
+@app.api_route("/oob/{token}", methods=["GET", "POST", "PUT"])
+@app.api_route("/oob/{token}/{rest:path}", methods=["GET", "POST", "PUT"])
+async def oob_callback(token: str, request: Request, rest: str = ""):
+    """Out-of-band callback sink. A blind SSRF or XXE proves itself when the
+    target fetches a URL Prowl planted; this records that fetch for the matching
+    token. Only tokens Prowl minted are kept, and nothing from the request is
+    reflected back, so this is inert for anyone who stumbles onto it."""
+    src = request.client.host if request.client else ""
+    oob.record(token, source=src, method=request.method, path=request.url.path)
+    return JSONResponse({"ok": True})
+
+
+def _oob_base(request: Request) -> str:
+    """The address the operator reached Prowl by — which is exactly the address a
+    target on the same network can call back to. Used as the OOB callback base."""
+    host = request.headers.get("host", "")
+    scheme = request.headers.get("x-forwarded-proto") or request.url.scheme or "http"
+    return f"{scheme}://{host}" if host else ""
 
 
 @app.get("/api/catalog")
@@ -151,10 +172,11 @@ class TestRequest(BaseModel):
 
 
 @app.post("/api/test")
-def api_test(req: TestRequest):
+def api_test(req: TestRequest, request: Request):
     """Run one guided attack step against a specific entry point."""
     return run_test(req.finding_type, req.attack_id, (req.url or "").strip(),
-                    req.probe, req.level, req.lang, req.auth)
+                    req.probe, req.level, req.lang, req.auth,
+                    oob_base=_oob_base(request))
 
 
 class RepeatRequest(BaseModel):
