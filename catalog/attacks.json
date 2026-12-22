@@ -292,5 +292,23 @@
       "explanation": "Inspect the session cookie's protective flags (HttpOnly, Secure, SameSite) and how guessable its token is (length and randomness).",
       "status": "planned"
     }
+  ],
+  "cors": [
+    {
+      "id": "cors_check",
+      "name": "CORS misconfiguration",
+      "noise": "silent",
+      "explanation": "Send a request with a foreign Origin and check whether the server lets any site read the response.",
+      "status": "planned"
+    }
+  ],
+  "jwt": [
+    {
+      "id": "jwt_analysis",
+      "name": "JWT analysis",
+      "noise": "silent",
+      "explanation": "Decode the token, check for the 'none' algorithm, and try common secrets to see if its signature can be forged.",
+      "status": "planned"
+    }
   ]
 }

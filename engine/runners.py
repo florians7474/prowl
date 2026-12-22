@@ -16,7 +16,10 @@ Verdicts:
 
 from __future__ import annotations
 
+import base64
 import contextvars
+import hashlib
+import hmac
 import json
 import re
 import shlex
@@ -445,6 +448,59 @@ GUIDANCE = {
             "fr": ("Ne redirigez pas vers une URL brute fournie par l'utilisateur. Redirigez uniquement "
                    "vers une liste blanche de chemins, ou vers des chemins relatifs sur votre propre "
                    "domaine, et rejetez les cibles absolues ou relatives au protocole."),
+        },
+    },
+    "cors": {
+        "severity": "Medium",
+        "impact": {
+            "en": ("The server lets other websites read its responses from a victim's browser. Any page "
+                   "the victim visits can call this site and read back what comes — data meant to stay "
+                   "on this origin leaks across the web."),
+            "fr": ("Le serveur laisse d'autres sites lire ses réponses depuis le navigateur d'une victime. "
+                   "N'importe quelle page que la victime visite peut appeler ce site et relire ce qui revient "
+                   "— des données censées rester sur cette origine fuient sur le web."),
+        },
+        "fix": {
+            "en": ("Don't reflect the request Origin. Allow cross-origin reads only for an explicit "
+                   "allow-list of trusted origins, and never combine a wildcard or reflected origin "
+                   "with Access-Control-Allow-Credentials."),
+            "fr": ("Ne reflétez pas l'Origin de la requête. N'autorisez les lectures cross-origin que pour "
+                   "une liste blanche explicite d'origines de confiance, et ne combinez jamais une origine "
+                   "joker ou reflétée avec Access-Control-Allow-Credentials."),
+        },
+    },
+    "cors_creds": {
+        "severity": "High",
+        "impact": {
+            "en": ("The server reflects any origin AND allows credentials, so a malicious site can make "
+                   "the victim's browser send its session cookie and read the authenticated response — "
+                   "full account data exposed cross-origin."),
+            "fr": ("Le serveur reflète n'importe quelle origine ET autorise les identifiants, donc un site "
+                   "malveillant peut faire envoyer le cookie de session de la victime par son navigateur et "
+                   "lire la réponse authentifiée — toutes les données du compte exposées cross-origin."),
+        },
+        "fix": {
+            "en": ("Never reflect the Origin while Access-Control-Allow-Credentials is true. Use a strict "
+                   "allow-list of trusted origins, and return credentials only to those."),
+            "fr": ("Ne reflétez jamais l'Origin tant qu'Access-Control-Allow-Credentials est vrai. Utilisez "
+                   "une liste blanche stricte d'origines de confiance, et ne renvoyez d'identifiants qu'à celles-ci."),
+        },
+    },
+    "jwt": {
+        "severity": "Critical",
+        "impact": {
+            "en": ("The token that proves who you are can be forged: an attacker mints a token for any "
+                   "user — including an administrator — and the server trusts it. Full account takeover "
+                   "with no password."),
+            "fr": ("Le jeton qui prouve votre identité peut être forgé : un attaquant fabrique un jeton "
+                   "pour n'importe quel utilisateur — administrateur compris — et le serveur lui fait "
+                   "confiance. Prise de contrôle totale du compte sans mot de passe."),
+        },
+        "fix": {
+            "en": ("Sign tokens with a long random secret (or asymmetric keys), reject the 'none' "
+                   "algorithm and pin the expected algorithm server-side, and rotate the key."),
+            "fr": ("Signez les jetons avec un secret long et aléatoire (ou des clés asymétriques), rejetez "
+                   "l'algorithme « none » et imposez l'algorithme attendu côté serveur, et faites tourner la clé."),
         },
     },
 }
@@ -3157,6 +3213,146 @@ def open_redirect(url, probe=None):
                    "No redirect to the canary host.")
 
 
+# ---- CORS: cross-origin resource sharing policy ----
+
+_CORS_ORIGIN = "https://prowl-cors.example"
+
+
+def cors_check(url, probe=None):
+    probe = probe or {}
+    lang = probe.get("_lang", "en")
+    target = probe.get("url") or url
+    try:
+        r = requests.get(target, headers=dict(_hdrs(), Origin=_CORS_ORIGIN), timeout=15)
+    except requests.RequestException as exc:
+        return _result("error", L(lang, "The endpoint could not be reached to test CORS.",
+                                  "Le point d'accès n'a pas pu être atteint pour tester CORS."), str(exc))
+    acao = r.headers.get("Access-Control-Allow-Origin", "").strip()
+    acac = r.headers.get("Access-Control-Allow-Credentials", "").strip().lower()
+    reflected = acao == _CORS_ORIGIN
+    wildcard = acao == "*"
+    evidence = f"Access-Control-Allow-Origin: {acao or '(none)'}" + (f"; Access-Control-Allow-Credentials: {acac}" if acac else "")
+    repro = _repro(["curl", "-s", "-D-", "-o/dev/null", "-H", f"Origin: {_CORS_ORIGIN}", target])
+    if reflected and acac == "true":
+        return _result(
+            "present",
+            L(lang,
+              "The server reflects any origin and allows credentials: a malicious site can read this "
+              "site's authenticated responses from a logged-in victim's browser.",
+              "Le serveur reflète n'importe quelle origine et autorise les identifiants : un site malveillant "
+              "peut lire les réponses authentifiées de ce site depuis le navigateur d'une victime connectée."),
+            evidence, reproduce=repro,
+            explain=L(lang,
+                      f"Prowl sent Origin: {_CORS_ORIGIN}. The server echoed it back in Access-Control-Allow-Origin "
+                      "and set Access-Control-Allow-Credentials: true, which together let any origin make credentialed reads.",
+                      f"Prowl a envoyé Origin: {_CORS_ORIGIN}. Le serveur l'a renvoyé dans Access-Control-Allow-Origin "
+                      "et a mis Access-Control-Allow-Credentials: true, ce qui ensemble permet à toute origine des lectures avec identifiants."),
+            **G(lang, "cors_creds"),
+        )
+    if reflected or wildcard:
+        return _result(
+            "present",
+            L(lang,
+              "The server shares its responses with any origin, so another website can read what this "
+              "endpoint returns in a visitor's browser.",
+              "Le serveur partage ses réponses avec n'importe quelle origine, donc un autre site peut lire ce "
+              "que ce point d'accès renvoie dans le navigateur d'un visiteur."),
+            evidence, reproduce=repro,
+            explain=L(lang,
+                      "The response allows reads from any origin (a reflected Origin or a '*' wildcard). Without "
+                      "credentials the exposure is limited to whatever this endpoint returns unauthenticated.",
+                      "La réponse autorise les lectures depuis n'importe quelle origine (Origin reflétée ou joker « * »). "
+                      "Sans identifiants, l'exposition se limite à ce que ce point d'accès renvoie sans authentification."),
+            **G(lang, "cors"),
+        )
+    return _result("not_present",
+                   L(lang, "The server did not share this response across origins, so CORS is not misconfigured here.",
+                     "Le serveur n'a pas partagé cette réponse entre origines, donc CORS n'est pas mal configuré ici."),
+                   evidence)
+
+
+# ---- JWT: JSON Web Token analysis (offline — no server round-trip needed) ----
+
+_JWT_SECRETS = ["secret", "password", "123456", "changeme", "admin", "jwt", "token", "key", "test",
+                "your-256-bit-secret", "your_jwt_secret", "jwt_secret", "supersecret", "s3cr3t",
+                "qwerty", "secretkey", "privatekey", "signature", "default", "root", "", "password123"]
+_JWT_HASH = {"hs256": hashlib.sha256, "hs384": hashlib.sha384, "hs512": hashlib.sha512}
+
+
+def _b64json(seg):
+    try:
+        return json.loads(base64.urlsafe_b64decode(seg + "=" * (-len(seg) % 4)))
+    except Exception:
+        return {}
+
+
+def _jwt_crack(parts, alg):
+    h = _JWT_HASH.get(alg)
+    if not h:
+        return None
+    signing_input = (parts[0] + "." + parts[1]).encode()
+    for secret in _JWT_SECRETS:
+        sig = hmac.new(secret.encode(), signing_input, h).digest()
+        if base64.urlsafe_b64encode(sig).rstrip(b"=").decode() == parts[2]:
+            return secret or "(empty string)"
+    return None
+
+
+def jwt_analysis(url, probe=None):
+    probe = probe or {}
+    lang = probe.get("_lang", "en")
+    token = (probe.get("token") or "").strip()
+    parts = token.split(".")
+    if len(parts) != 3:
+        return _result("inconclusive", L(lang, "No JSON Web Token was available to analyse.",
+                                         "Aucun jeton JWT n'était disponible à analyser."))
+    header = _b64json(parts[0])
+    if not isinstance(header, dict) or "alg" not in header:
+        return _result("inconclusive", L(lang, "This value does not decode as a JSON Web Token.",
+                                         "Cette valeur ne se décode pas comme un jeton JWT."))
+    alg = str(header.get("alg", "")).lower()
+    if alg == "none":
+        return _result(
+            "present",
+            L(lang,
+              "The token's header declares the 'none' algorithm — it carries no signature. An attacker can "
+              "edit the payload (for example set admin) and the server accepts it unsigned.",
+              "L'en-tête du jeton déclare l'algorithme « none » — il ne porte aucune signature. Un attaquant peut "
+              "modifier le contenu (par exemple passer admin) et le serveur l'accepte sans signature."),
+            f"JWT header alg={header.get('alg')!r}.",
+            explain=L(lang, "With alg=none there is nothing to verify, so any forged payload is trusted.",
+                      "Avec alg=none il n'y a rien à vérifier, donc tout contenu forgé est accepté."),
+            **G(lang, "jwt"),
+        )
+    if alg.startswith("hs"):
+        hit = _jwt_crack(parts, alg)
+        if hit is not None:
+            return _result(
+                "present",
+                L(lang,
+                  f"The token is signed with HMAC and its secret is guessable: {hit}. Anyone who knows the "
+                  "secret can forge a valid token for any user, including an administrator.",
+                  f"Le jeton est signé en HMAC et son secret est devinable : {hit}. Quiconque connaît le secret "
+                  "peut forger un jeton valide pour n'importe quel utilisateur, administrateur compris."),
+                f"JWT {alg} signature verified with the secret {hit!r}.",
+                explain=L(lang,
+                          "Prowl recomputed the signature over the token's header and payload with a list of common "
+                          f"secrets; {hit!r} reproduced the exact signature, so it is the signing key.",
+                          "Prowl a recalculé la signature sur l'en-tête et le contenu du jeton avec une liste de secrets "
+                          f"courants ; {hit!r} a reproduit la signature exacte, c'est donc la clé de signature."),
+                **G(lang, "jwt"),
+            )
+    return _result(
+        "not_present",
+        L(lang,
+          f"The token uses {alg or 'an unknown algorithm'} and no common secret reproduced its signature, so it "
+          "is not trivially forgeable. Note that a JWT payload is only encoded, not encrypted — it is readable.",
+          f"Le jeton utilise {alg or 'un algorithme inconnu'} et aucun secret courant n'a reproduit sa signature, il "
+          "n'est donc pas trivialement falsifiable. À noter : le contenu d'un JWT est seulement encodé, pas chiffré — il est lisible."),
+        f"JWT alg={alg}; not cracked by {len(_JWT_SECRETS)} common secrets.",
+    )
+
+
 RUNNERS = {
     ("query_param", "reflection_check"): reflection_check,
     ("service_cve", "cve_confirm"): cve_confirm,
@@ -3171,6 +3367,8 @@ RUNNERS = {
     ("form", "cmdi_fields"): cmdi_fields,
     ("form", "path_traversal_fields"): path_traversal_fields,
     ("form", "ssti_fields"): ssti_fields,
+    ("cors", "cors_check"): cors_check,
+    ("jwt", "jwt_analysis"): jwt_analysis,
     ("admin_endpoint", "exposure_check"): exposure_check,
     ("admin_endpoint", "default_credentials"): admin_default_credentials,
     ("admin_endpoint", "brute_force"): admin_brute_force,
@@ -3213,6 +3411,8 @@ def runnable_now():
         ("form", "cmdi_fields"),
         ("form", "path_traversal_fields"),
         ("form", "ssti_fields"),
+        ("cors", "cors_check"),
+        ("jwt", "jwt_analysis"),
         ("admin_endpoint", "exposure_check"),
         ("admin_endpoint", "default_credentials"),
         ("admin_endpoint", "brute_force"),

@@ -612,6 +612,8 @@ window.PROWL_I18N = {
       path_traversal_fields: { name: "Traversée de chemin / LFI", explanation: "Soumettre un payload de traversée de chemin dans les champs pour tester si des fichiers hors de la racine web peuvent être lus." },
       cmdi_fields: { name: "Injection de commande", explanation: "Soumettre une commande système dans les champs pour tester si le serveur l'exécute." },
       ssti_fields: { name: "Injection de template (SSTI)", explanation: "Soumettre une expression de template dans les champs pour tester si le serveur l'évalue." },
+      cors_check: { name: "Mauvaise configuration CORS", explanation: "Envoyer une requête avec une Origin étrangère et vérifier si le serveur laisse n'importe quel site lire la réponse." },
+      jwt_analysis: { name: "Analyse JWT", explanation: "Décoder le jeton, vérifier l'algorithme « none », et essayer des secrets courants pour voir si sa signature peut être forgée." },
       upload_type_check: { name: "Vérification des restrictions d'envoi", explanation: "Observer quels types de fichiers l'envoi prétend accepter et comment il les valide." },
       malicious_upload: { name: "Envoi de fichier dangereux", explanation: "Tenter d'envoyer un type de fichier qui pourrait être exécuté par le serveur, pour tester si la validation peut être contournée." },
       version_cve_lookup: { name: "Recherche de vulnérabilités de version", explanation: "Recouper la version de WordPress détectée avec les bases publiques de vulnérabilités connues." },

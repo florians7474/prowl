@@ -337,6 +337,47 @@ def analyze(target_url: str, auth=None, discovery=None) -> dict:
             )
         )
 
+    # ---- A02: permissive CORS ----
+    try:
+        cors_r = sess.get(final_url, headers={"Origin": "https://prowl-cors.example"}, timeout=12)
+        acao = cors_r.headers.get("Access-Control-Allow-Origin", "").strip()
+        acac = cors_r.headers.get("Access-Control-Allow-Credentials", "").strip().lower()
+        if acao in ("https://prowl-cors.example", "*"):
+            findings.append(
+                Finding(
+                    type="cors",
+                    owasp="A02",
+                    title="Permissive CORS policy",
+                    title_fr="Politique CORS permissive",
+                    entry_point=final_url,
+                    description="The server shares its responses across origins. If it reflects any origin, another website can read this site's responses in a victim's browser.",
+                    description_fr="Le serveur partage ses réponses entre origines. S'il reflète n'importe quelle origine, un autre site peut lire les réponses de ce site dans le navigateur d'une victime.",
+                    evidence="Access-Control-Allow-Origin: " + (acao or "*") + ("; credentials allowed" if acac == "true" else ""),
+                    attacks=_attacks_for("cors"),
+                    probe={"url": final_url},
+                )
+            )
+    except requests.RequestException:
+        pass
+
+    # ---- A07: JSON Web Token ----
+    jwt_found = _find_jwt(resp, auth_cookie, body)
+    if jwt_found:
+        findings.append(
+            Finding(
+                type="jwt",
+                owasp="A07",
+                title="JSON Web Token in use",
+                title_fr="Jeton JWT en usage",
+                entry_point=final_url,
+                description="The site authenticates with a JSON Web Token. If it is signed with a weak key or accepts an unsigned token, an attacker can forge one and log in as anyone.",
+                description_fr="Le site s'authentifie avec un jeton JWT. S'il est signé avec une clé faible ou accepte un jeton non signé, un attaquant peut en forger un et se connecter en tant que n'importe qui.",
+                evidence="A JWT was found in " + jwt_found[1] + ".",
+                attacks=_attacks_for("jwt"),
+                probe={"token": jwt_found[0]},
+            )
+        )
+
     # ---- A05 / A07 / A08: forms on the homepage ----
     findings.extend(_extract_forms(scraper.forms, final_url))
 
@@ -573,6 +614,29 @@ def _wordpress_version(body):
         return m.group(1)
     m = re.search(r"wp-(?:includes|content)[^\"']*?[?&]ver=([\d.]+)", body, re.I)
     return m.group(1) if m else None
+
+
+_JWT_RE = re.compile(r"eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]*")
+
+
+def _find_jwt(resp, auth_cookie, body):
+    """Look for a JSON Web Token in the auth cookie, a Set-Cookie header, an
+    Authorization header, or the response body. Returns (token, source) or None."""
+    if auth_cookie:
+        m = _JWT_RE.search(auth_cookie)
+        if m:
+            return (m.group(0), "the session cookie you provided")
+    for sc in _raw_set_cookies(resp):
+        m = _JWT_RE.search(sc)
+        if m:
+            return (m.group(0), "a Set-Cookie header")
+    m = _JWT_RE.search(resp.headers.get("Authorization", "") if resp is not None else "")
+    if m:
+        return (m.group(0), "an Authorization header")
+    m = _JWT_RE.search(body or "")
+    if m:
+        return (m.group(0), "the response body")
+    return None
 
 
 def _raw_set_cookies(resp):
