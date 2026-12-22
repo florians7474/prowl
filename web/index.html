@@ -200,11 +200,32 @@
       </div>
     </div>
 
+    <!-- Guidance brain: point Prowl at a local, OpenAI-compatible model -->
+    <details class="adv" id="guidance-config">
+      <summary data-i18n="gb_config_title">Guidance brain (local AI)</summary>
+      <p class="adv-intro" data-i18n="gb_config_intro">Point Prowl at your own OpenAI-compatible model (Ollama, LM Studio, llama.cpp, …) so it can tell you where to start. Nothing about the target leaves your network.</p>
+      <div class="adv-body gb-config-body">
+        <label class="gb-label" for="gb-url" data-i18n="gb_url_label">Endpoint URL</label>
+        <input id="gb-url" class="gb-input" type="text" spellcheck="false" placeholder="http://192.168.1.x:11434/v1" />
+        <label class="gb-label" for="gb-model" data-i18n="gb_model_label">Model</label>
+        <input id="gb-model" class="gb-input" type="text" spellcheck="false" placeholder="llama3.1" />
+        <label class="gb-label" for="gb-key" data-i18n="gb_key_label">API key (optional)</label>
+        <input id="gb-key" class="gb-input" type="password" placeholder="" />
+        <div class="gb-config-actions">
+          <button id="gb-save" type="button" class="gb-save" data-i18n="gb_save">Save</button>
+          <span id="gb-saved" class="gb-saved" hidden data-i18n="gb_saved">Saved</span>
+        </div>
+      </div>
+    </details>
+
     <div id="progress" class="progress"><div class="progress-bar"></div></div>
     <p id="status" class="status" role="status"></p>
 
     <!-- Root node of the map -->
     <section id="summary" class="summary hidden"></section>
+
+    <!-- Guidance brain output: where to start + attack scenarios -->
+    <section id="guidance" class="guidance hidden"></section>
 
     <!-- View switch: OWASP categories vs. the site map -->
     <div id="view-switch" class="view-switch hidden">

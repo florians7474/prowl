@@ -24,6 +24,7 @@ from repeater import send_request
 import proxy as capture
 import msfrpc
 import store
+import guidance
 
 ROOT = Path(__file__).resolve().parent.parent
 WEB_DIR = ROOT / "web"
@@ -86,6 +87,26 @@ def api_analyze(req: AnalyzeRequest):
             pass
     status = 200 if result.get("ok") else 502
     return JSONResponse(result, status_code=status)
+
+
+class GuidanceRequest(BaseModel):
+    result: dict | None = None
+    analysis_id: str = ""
+    config: dict | None = None
+    lang: str = "en"
+
+
+@app.post("/api/guidance")
+def api_guidance(req: GuidanceRequest):
+    """Ask the operator's local model to prioritise findings and chain attack scenarios."""
+    result = req.result
+    if not result and req.analysis_id:
+        entry = store.get_analysis(req.analysis_id)
+        if entry:
+            result = entry.get("data")
+    if not result:
+        return JSONResponse({"ok": False, "error": "no_result"}, status_code=400)
+    return guidance.generate(result, req.config or {}, req.lang)
 
 
 @app.get("/api/analyses")

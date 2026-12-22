@@ -295,7 +295,7 @@ user sees, then the real capability wired in behind each door.
    - *Discovery trail:* the tools used, the analysis noise, and the pages fetched.
    Bilingual English and French like the rest of the tool. Still open: pulling the exact
    reproduce-by-hand command and the raw tool log into each finding as evidence.
-12. **Guidance brain (idea).** The feature that turns Prowl from a well-assembled toolbox
+12. **Guidance brain (done).** The feature that turns Prowl from a well-assembled toolbox
    into a tool that truly guides, and the clearest differentiator. Two outputs on top of the
    same map:
    - *Prioritization:* instead of only listing the doors, rank them. Given the current map,
@@ -304,9 +304,13 @@ user sees, then the real capability wired in behind each door.
      local file inclusion leading to remote code execution. This is what separates a tester
      from a scanner, and no tool guides it today.
    Both are powered by a local model, kept sovereign with no external API. The model is
-   pluggable: point the engine at any local, OpenAI-compatible endpoint, so it can run
-   entirely on the operator's own lab hardware (for example a local Qwen). It reads the map,
-   orders the priorities and explains the next move in plain language.
+   pluggable: the operator points the engine at any local, OpenAI-compatible endpoint, so it
+   runs entirely on their own lab hardware (for example a local Qwen). The endpoint URL, model
+   name and optional key are entered once in the interface and stored in the browser, then sent
+   with each request; the engine builds a compact digest of the findings (entry points, the
+   tests available on each, services with known CVEs), never the raw pages, and asks for two
+   Markdown sections — where to start, and attack scenarios — grounded only in the map. Exposed
+   as `POST /api/guidance` and a "Where to start?" button on the results summary.
 13. **Visual proof (idea).** Capture a headless screenshot of the page or finding plus the
    HAR of the exchange, and fold them into the session report. Seeing the proof, not just
    reading a verdict, makes the report far stronger for a beginner and for a client.

@@ -1144,6 +1144,12 @@ function renderSummary(data) {
     }
   }
 
+  // Ask the local model where to start.
+  const gbBtn = el("button", "gb-open", t("gb_start"));
+  gbBtn.type = "button";
+  gbBtn.addEventListener("click", runGuidance);
+  summaryEl.appendChild(gbBtn);
+
   // Turn the session into a shareable, printable report.
   const repBtn = el("button", "report-open", t("export_report"));
   repBtn.type = "button";
@@ -1401,6 +1407,110 @@ function closeReport() {
   });
 })();
 
+// ---- Guidance brain: a local model prioritises findings and chains scenarios ----
+const GB_KEY = "prowl_gb_config";
+
+function gbGetConfig() {
+  try { return JSON.parse(localStorage.getItem(GB_KEY) || "{}"); } catch (e) { return {}; }
+}
+
+// Minimal, safe Markdown → HTML (headings, lists, bold, inline code). Text is
+// escaped first, so the model's output can never inject markup.
+function gbMarkdown(md) {
+  const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+  const inline = (s) => esc(s)
+    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+    .replace(/`([^`]+)`/g, "<code>$1</code>");
+  let html = "", inList = false;
+  for (const raw of String(md || "").split("\n")) {
+    const line = raw.replace(/\s+$/, "");
+    let m;
+    if ((m = line.match(/^#{1,6}\s+(.*)/))) {
+      if (inList) { html += "</ul>"; inList = false; }
+      html += "<h4>" + inline(m[1]) + "</h4>";
+    } else if ((m = line.match(/^\s*(?:[-*]|\d+\.)\s+(.*)/))) {
+      if (!inList) { html += "<ul>"; inList = true; }
+      html += "<li>" + inline(m[1]) + "</li>";
+    } else if (line.trim() === "") {
+      if (inList) { html += "</ul>"; inList = false; }
+    } else {
+      if (inList) { html += "</ul>"; inList = false; }
+      html += "<p>" + inline(line) + "</p>";
+    }
+  }
+  if (inList) html += "</ul>";
+  return html;
+}
+
+async function runGuidance() {
+  const panel = document.getElementById("guidance");
+  if (!panel || !lastData) return;
+  const cfg = gbGetConfig();
+  panel.classList.remove("hidden");
+  if (!cfg.base_url || !cfg.model) {
+    panel.innerHTML = "";
+    panel.appendChild(el("div", "gb-msg", t("gb_no_config")));
+    const gc = document.getElementById("guidance-config");
+    if (gc) gc.open = true;
+    panel.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    return;
+  }
+  panel.innerHTML = "";
+  panel.appendChild(el("div", "gb-loading", t("gb_loading")));
+  let data;
+  try {
+    const res = await fetch("/api/guidance", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        analysis_id: lastData.id || "",
+        result: lastData.id ? null : lastData,
+        config: cfg,
+        lang: LANG,
+      }),
+    });
+    data = await res.json();
+  } catch (e) {
+    data = { ok: false, error: "unreachable" };
+  }
+  if (!data || !data.ok) {
+    panel.innerHTML = "";
+    const msg = data && data.error === "unreachable" ? t("gb_err_unreachable") : t("gb_err_generic");
+    panel.appendChild(el("div", "gb-msg gb-err", msg));
+    return;
+  }
+  panel.innerHTML = "";
+  const head = el("div", "gb-head");
+  head.appendChild(el("span", "gb-h-title", t("gb_title")));
+  if (data.model) head.appendChild(el("span", "gb-model-tag", t("gb_via", data.model)));
+  panel.appendChild(head);
+  const body = document.createElement("div");
+  body.className = "gb-body";
+  body.innerHTML = gbMarkdown(data.guidance);
+  panel.appendChild(body);
+  const regen = el("button", "gb-regen", t("gb_regenerate"));
+  regen.type = "button";
+  regen.addEventListener("click", runGuidance);
+  panel.appendChild(regen);
+  panel.appendChild(el("div", "gb-foot", t("gb_disclaimer")));
+  panel.scrollIntoView({ block: "nearest", behavior: "smooth" });
+}
+
+(function initGuidanceConfig() {
+  const c = gbGetConfig();
+  const set = (id, v) => { const e = document.getElementById(id); if (e) e.value = v || ""; };
+  set("gb-url", c.base_url);
+  set("gb-model", c.model);
+  set("gb-key", c.api_key);
+  const save = document.getElementById("gb-save");
+  if (save) save.addEventListener("click", () => {
+    const val = (id) => (document.getElementById(id).value || "").trim();
+    try { localStorage.setItem(GB_KEY, JSON.stringify({ base_url: val("gb-url"), model: val("gb-model"), api_key: val("gb-key") })); } catch (e) {}
+    const saved = document.getElementById("gb-saved");
+    if (saved) { saved.hidden = false; setTimeout(() => { saved.hidden = true; }, 2000); }
+  });
+})();
+
 // ---- Intruder ----
 
 function openIntruder(url) {
@@ -1552,6 +1662,8 @@ function renderAnalysis(url, data, focusView = true) {
   if (url && input) input.value = url;
   const wrap = document.querySelector("main.wrap");
   if (wrap) wrap.classList.remove("home-empty");
+  const guidancePanel = document.getElementById("guidance");
+  if (guidancePanel) { guidancePanel.classList.add("hidden"); guidancePanel.innerHTML = ""; }
   const legend = document.querySelector(".legend");
   if (legend) legend.classList.remove("hidden");
   statusEl.classList.remove("error");
@@ -1591,6 +1703,8 @@ function clearHome() {
   if (ov) ov.classList.add("hidden");
   const legend = document.querySelector(".legend");
   if (legend) legend.classList.add("hidden");
+  const guidancePanel = document.getElementById("guidance");
+  if (guidancePanel) { guidancePanel.classList.add("hidden"); guidancePanel.innerHTML = ""; }
   const wrap = document.querySelector("main.wrap");
   if (wrap) wrap.classList.add("home-empty");
 }
