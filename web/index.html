@@ -218,6 +218,21 @@
       </div>
     </details>
 
+    <!-- Out-of-band callback for blind SSRF/XXE confirmation -->
+    <details class="adv" id="oob-config">
+      <summary data-i18n="oob_config_title">Out-of-band callback (SSRF / XXE)</summary>
+      <p class="adv-intro" data-i18n="oob_config_intro">Blind SSRF and XXE are confirmed when the target calls back to a server you control. By default Prowl uses its own address, which a target on your network can reach, so nothing leaves it. For a target on the internet, Prowl must be reachable from the internet: set a public callback address you control below.</p>
+      <div class="adv-body gb-config-body">
+        <label class="gb-label" for="oob-url" data-i18n="oob_url_label">Public callback address (optional)</label>
+        <input id="oob-url" class="gb-input" type="text" spellcheck="false" placeholder="https://your-dedicated-vps.example" />
+        <p class="oob-warn" data-i18n="oob_warn">Leave empty for a target on your own network. If you set an address, the target — and anyone watching its logs — sees it, so it is attributable to whoever owns it. Use a dedicated server taken anonymously, not an address tied to you. It does not expose your home IP or your scanning path, only this callback server.</p>
+        <div class="gb-config-actions">
+          <button id="oob-save" type="button" class="gb-save" data-i18n="gb_save">Save</button>
+          <span id="oob-saved" class="gb-saved" hidden data-i18n="gb_saved">Saved</span>
+        </div>
+      </div>
+    </details>
+
     <div id="progress" class="progress"><div class="progress-bar"></div></div>
     <p id="status" class="status" role="status"></p>
 

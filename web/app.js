@@ -786,6 +786,7 @@ async function runTest(btn, main, ftype, a, url, probe, extraProbe) {
         level: parseInt((main.querySelector(".lvl-select") || {}).value || "2", 10),
         lang: LANG,
         auth: getAuth(),
+        oob_override: oobBase(),
       }),
     });
     data = await res.json();
@@ -1509,6 +1510,28 @@ async function runGuidance() {
     const val = (id) => (document.getElementById(id).value || "").trim();
     try { localStorage.setItem(GB_KEY, JSON.stringify({ base_url: val("gb-url"), model: val("gb-model"), api_key: val("gb-key") })); } catch (e) {}
     const saved = document.getElementById("gb-saved");
+    if (saved) { saved.hidden = false; setTimeout(() => { saved.hidden = true; }, 2000); }
+  });
+})();
+
+// ---- Out-of-band callback address (for SSRF/XXE against internet targets) ----
+const OOB_KEY = "prowl_oob_base";
+
+function oobBase() {
+  // Empty by default: the engine then uses its own address, which a target on the
+  // same network can reach. Set only to aim at an internet target via a public
+  // callback server the operator controls.
+  try { return (localStorage.getItem(OOB_KEY) || "").trim(); } catch (e) { return ""; }
+}
+
+(function initOobConfig() {
+  const field = document.getElementById("oob-url");
+  if (field) field.value = oobBase();
+  const save = document.getElementById("oob-save");
+  if (save) save.addEventListener("click", () => {
+    const v = (document.getElementById("oob-url").value || "").trim();
+    try { localStorage.setItem(OOB_KEY, v); } catch (e) {}
+    const saved = document.getElementById("oob-saved");
     if (saved) { saved.hidden = false; setTimeout(() => { saved.hidden = true; }, 2000); }
   });
 })();

@@ -355,11 +355,15 @@ user sees, then the real capability wired in behind each door.
    confirms them out-of-band: a callback route (`/oob/{token}`) on the engine's own port acts
    as the collaborator server, with no extra service, port or configuration. Each test mints a
    token, plants a callback URL whose path encodes the injection point, and polls for the hit;
-   the callback base is the address the operator reached Prowl by, so a target on the same
-   network confirms itself. A missing callback is reported as "not confirmed", never a false
-   clean, since a target with no route back to Prowl cannot call back even when vulnerable.
-   Tokens are capped and expire, and only tokens Prowl minted are recorded, so the sink is
-   inert for anyone who stumbles onto it.
+   the callback base defaults to the address the operator reached Prowl by, so a target on the
+   same network confirms itself. A missing callback is reported as "not confirmed", never a
+   false clean, since a target with no route back to Prowl cannot call back even when
+   vulnerable. Tokens are capped and expire, and only tokens Prowl minted are recorded, so the
+   sink is inert for anyone who stumbles onto it. For an internet target the interface takes an
+   optional public callback address the operator controls: this is inbound traffic to a server
+   they own, so it cannot sit behind an outbound VPN, and the target sees the address — the
+   panel states this and recommends a dedicated, anonymously taken server, never the operator's
+   own. It is sent per test as an override; empty, Prowl stays on its own address.
 19. **API and GraphQL testing (idea).** Go beyond page-based testing to the APIs behind
    modern apps. Detect and map REST and GraphQL endpoints (GraphQL introspection when it is
    open), then run the guided checks that fit them: broken object-level authorization,

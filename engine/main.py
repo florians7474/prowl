@@ -169,14 +169,20 @@ class TestRequest(BaseModel):
     level: int = 2
     lang: str = "en"
     auth: dict | None = None
+    oob_override: str = ""
 
 
 @app.post("/api/test")
 def api_test(req: TestRequest, request: Request):
     """Run one guided attack step against a specific entry point."""
+    # OOB callback base: an operator-set public address wins (for internet targets
+    # via a callback server they control), otherwise the address they reached Prowl
+    # by — which a target on the same network can call back to.
+    override = (req.oob_override or "").strip().rstrip("/")
+    oob_base = override if override.startswith(("http://", "https://")) else _oob_base(request)
     return run_test(req.finding_type, req.attack_id, (req.url or "").strip(),
                     req.probe, req.level, req.lang, req.auth,
-                    oob_base=_oob_base(request))
+                    oob_base=oob_base)
 
 
 class RepeatRequest(BaseModel):

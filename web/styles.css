@@ -1285,3 +1285,13 @@ body {
   white-space: pre-wrap;
   word-break: break-word;
 }
+.oob-warn {
+  margin: 10px 0 2px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text);
+  background: var(--accent-soft);
+  border-left: 3px solid var(--accent);
+  border-radius: 6px;
+  padding: 9px 11px;
+}
