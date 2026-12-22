@@ -1476,7 +1476,9 @@ async function runGuidance() {
   if (!data || !data.ok) {
     panel.innerHTML = "";
     const msg = data && data.error === "unreachable" ? t("gb_err_unreachable") : t("gb_err_generic");
-    panel.appendChild(el("div", "gb-msg gb-err", msg));
+    const box = el("div", "gb-msg gb-err", msg);
+    if (data && data.detail) box.appendChild(el("div", "gb-err-detail", String(data.detail)));
+    panel.appendChild(box);
     return;
   }
   panel.innerHTML = "";
