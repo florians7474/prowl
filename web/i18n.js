@@ -624,6 +624,7 @@ window.PROWL_I18N = {
       cve_lookup: { name: "Recherche de vulnérabilités connues", explanation: "Recouper le logiciel et la version divulgués avec les bases publiques de vulnérabilités pour signaler les problèmes connus." },
       session_check: { name: "Analyse du cookie de session", explanation: "Examiner les drapeaux de protection du cookie de session (HttpOnly, Secure, SameSite) et la difficulté à deviner son jeton (longueur et caractère aléatoire). Passif, silencieux." },
       confirmed_by_analysis: { name: "Confirmé pendant l'analyse", explanation: "Ce résultat a été observé directement pendant l'analyse silencieuse, sans test supplémentaire nécessaire. À examiner et corriger." },
+      service_exposed_note: { name: "Exposé sur le réseau", explanation: "Ce service a été vu ouvert sur le réseau pendant l'analyse. Vérifie qu'il est censé être joignable et correctement sécurisé ; il n'y a pas de test automatique ici." },
       nuclei_match: { name: "Détecté par nuclei", explanation: "A correspondu à un template de détection nuclei pendant l'analyse silencieuse. Une observation confirmée, pas seulement une piste." },
       nuclei_replay: { name: "Rejouer (confirmer maintenant)", explanation: "Relancer ce seul template nuclei contre la cible à la demande pour confirmer que la détection est toujours active, avec un verdict en langage clair et la commande exacte." },
     },

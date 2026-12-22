@@ -310,5 +310,14 @@
       "explanation": "Decode the token, check for the 'none' algorithm, and try common secrets to see if its signature can be forged.",
       "status": "planned"
     }
+  ],
+  "exposed_service": [
+    {
+      "id": "service_exposed_note",
+      "name": "Exposed to the network",
+      "noise": "silent",
+      "explanation": "This service was seen open to the network during analysis. Confirm it is meant to be reachable and properly secured; there is no automated test here.",
+      "status": "observed"
+    }
   ]
 }

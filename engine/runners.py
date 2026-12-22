@@ -3355,7 +3355,6 @@ def jwt_analysis(url, probe=None):
 
 RUNNERS = {
     ("query_param", "reflection_check"): reflection_check,
-    ("service_cve", "cve_confirm"): cve_confirm,
     ("service_cve", "cve_exploit"): cve_exploit,
     ("service_cve", "cred_test"): cred_test,
     ("query_param", "xss_param"): xss_param,
